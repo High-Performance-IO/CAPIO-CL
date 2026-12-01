@@ -41,7 +41,8 @@ jobs:
           sudo apt install wget make graphviz texlive texlive-latex-extra
       - name: "Install Doxygen 1.14.0"
         run: |
-          wget https://www.doxygen.nl/files/doxygen-1.14.0.linux.bin.tar.gz
+          # From GitHub: www.doxygen.nl may answer runners with an HTML page instead of the file
+          wget https://github.com/doxygen/doxygen/releases/download/Release_1_14_0/doxygen-1.14.0.linux.bin.tar.gz
           tar -xzf doxygen-1.14.0.linux.bin.tar.gz
           sudo mv doxygen-1.14.0/bin/doxygen /usr/local/bin/doxygen
           doxygen --version
