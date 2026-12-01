@@ -1,0 +1,15 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+if(@_CAPIO_CL_EXTERNAL_JSONCONS@)
+    find_dependency(jsoncons)
+endif()
+
+if(@_CAPIO_CL_NEED_CALF_DEP@)
+    find_dependency(CALF)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/CAPIO-CLTargets.cmake")
+
+check_required_components(CAPIO-CL)

@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.15)
 project(CAPIO-CL
         LANGUAGES CXX
         DESCRIPTION "Cross-Application Programmable IO - Coordination Language"
-        VERSION 2.1.0
+        VERSION 2.1.1
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -24,10 +24,16 @@ include(GNUInstallDirs)
 #####################################
 # Options
 #####################################
+set(_CAPIO_CL_IS_TOP_LEVEL OFF)
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(_CAPIO_CL_IS_TOP_LEVEL ON)
+endif ()
+
 option(CAPIO_CL_BUILD_TESTS "Build CAPIO-CL test suite" OFF)
 option(BUILD_PYTHON_BINDINGS "Build python bindings for CAPIO-CL" OFF)
 option(ENABLE_COVERAGE "Enable code coverage collection" FALSE)
 option(ENABLE_COVERAGE_PIPELINE "Add dedicated target to execute and collect coverage" OFF)
+option(CAPIO_CL_INSTALL "Install CAPIO-CL library, headers, and CMake package files" ${_CAPIO_CL_IS_TOP_LEVEL})
 
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_options(-O0 -g)
@@ -45,23 +51,48 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 # External projects
 #####################################
 
-FetchContent_Declare(
-        tomlplusplus
-        GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
-        GIT_TAG v3.4.0
-)
+set(_CAPIO_CL_EXTERNAL_TOMLPLUSPLUS FALSE)
+find_package(tomlplusplus QUIET)
+if (TARGET tomlplusplus::tomlplusplus)
+    set(_CAPIO_CL_EXTERNAL_TOMLPLUSPLUS TRUE)
+    message(STATUS "Using pre-installed tomlplusplus")
+else ()
+    FetchContent_Declare(
+            tomlplusplus
+            GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+            GIT_TAG v3.4.0
+    )
+endif ()
 
-FetchContent_Declare(
-        jsoncons
-        GIT_REPOSITORY https://github.com/danielaparker/jsoncons.git
-        GIT_TAG v1.8.1
-)
+set(_CAPIO_CL_EXTERNAL_JSONCONS FALSE)
+find_package(jsoncons QUIET)
+if (TARGET jsoncons)
+    set(_CAPIO_CL_EXTERNAL_JSONCONS TRUE)
+    message(STATUS "Using pre-installed jsoncons")
+else ()
+    FetchContent_Declare(
+            jsoncons
+            GIT_REPOSITORY https://github.com/danielaparker/jsoncons.git
+            GIT_TAG v1.8.1
+    )
+    # JSONCONS build flags
+    set(JSONCONS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(JSONCONS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(JSONCONS_BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
+endif ()
 
-FetchContent_Declare(
-        calf
-        GIT_REPOSITORY https://github.com/High-Performance-IO/calf.git
-        GIT_TAG v0.3.1
-)
+set(_CAPIO_CL_EXTERNAL_CALF FALSE)
+find_package(CALF CONFIG QUIET)
+if (CALF_FOUND AND COMMAND calf_enable_log)
+    set(_CAPIO_CL_EXTERNAL_CALF TRUE)
+    message(STATUS "Using pre-installed CALF")
+else ()
+    FetchContent_Declare(
+            calf
+            GIT_REPOSITORY https://github.com/High-Performance-IO/calf.git
+            GIT_TAG v0.3.2
+    )
+endif ()
 
 # Protobuf/absl back the CALF logger, which is only active in Debug builds
 # (see calf_enable_log below). In Release they are neither used nor needed, so
@@ -74,20 +105,32 @@ endif ()
 option(CALF_PROTOBUF "Build the Google Protobuf C++ logging component. Fallback to JSON logging when turned OFF" ${_CALF_PROTOBUF_DEFAULT})
 unset(_CALF_PROTOBUF_DEFAULT)
 
-# JSONCONS build flags
-set(JSONCONS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(JSONCONS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(JSONCONS_BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
-
-FetchContent_MakeAvailable(jsoncons tomlplusplus calf)
+set(_CAPIO_CL_FETCH_DEPS)
+if (NOT _CAPIO_CL_EXTERNAL_JSONCONS)
+    list(APPEND _CAPIO_CL_FETCH_DEPS jsoncons)
+endif ()
+if (NOT _CAPIO_CL_EXTERNAL_TOMLPLUSPLUS)
+    list(APPEND _CAPIO_CL_FETCH_DEPS tomlplusplus)
+endif ()
+if (NOT _CAPIO_CL_EXTERNAL_CALF)
+    list(APPEND _CAPIO_CL_FETCH_DEPS calf)
+endif ()
+if (_CAPIO_CL_FETCH_DEPS)
+    FetchContent_MakeAvailable(${_CAPIO_CL_FETCH_DEPS})
+endif ()
 
 if (BUILD_PYTHON_BINDINGS)
-    FetchContent_Declare(
-            pybind11
-            GIT_REPOSITORY https://github.com/pybind/pybind11.git
-            GIT_TAG v3.0.1
-    )
-    FetchContent_MakeAvailable(pybind11)
+    find_package(pybind11 QUIET)
+    if (TARGET pybind11::module)
+        message(STATUS "Using pre-installed pybind11")
+    else ()
+        FetchContent_Declare(
+                pybind11
+                GIT_REPOSITORY https://github.com/pybind/pybind11.git
+                GIT_TAG v3.0.1
+        )
+        FetchContent_MakeAvailable(pybind11)
+    endif ()
 endif ()
 
 #####################################
@@ -149,17 +192,26 @@ add_library(libcapio_cl STATIC ${CAPIO_SRC} ${CAPIO_CL_HEADERS})
 
 
 target_include_directories(libcapio_cl PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${jsoncons_SOURCE_DIR}/include
-        ${CAPIOCL_JSON_SCHEMAS_DIRECTORY}
-        ${TOMLPLUSPLUS_SOURCE_DIR}/include
-        ${CALF_SOURCE_DIR}
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+        "$<BUILD_INTERFACE:${CAPIOCL_JSON_SCHEMAS_DIRECTORY}>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
+if (NOT _CAPIO_CL_EXTERNAL_JSONCONS)
+    target_include_directories(libcapio_cl PUBLIC
+            "$<BUILD_INTERFACE:${jsoncons_SOURCE_DIR}/include>"
+    )
+else ()
+    target_link_libraries(libcapio_cl PUBLIC jsoncons)
+endif ()
+if (NOT _CAPIO_CL_EXTERNAL_TOMLPLUSPLUS AND DEFINED TOMLPLUSPLUS_SOURCE_DIR)
+    target_include_directories(libcapio_cl PRIVATE
+            "$<BUILD_INTERFACE:${TOMLPLUSPLUS_SOURCE_DIR}/include>"
+    )
+endif ()
 
-target_link_libraries(libcapio_cl PUBLIC)
 target_link_libraries(libcapio_cl PRIVATE
-        tomlplusplus::tomlplusplus)
+        $<BUILD_INTERFACE:tomlplusplus::tomlplusplus>)
 
 find_library(LIBANL anl)
 if (LIBANL)
@@ -178,14 +230,79 @@ calf_set_default_log_dir(libcapio_cl "./capiocl_logs")
 if (CALF_PROTOBUF AND TARGET calf::protobuf)
     target_link_libraries(libcapio_cl PRIVATE calf::protobuf)
 endif ()
-target_include_directories(libcapio_cl PRIVATE ${CALF_SOURCE_DIR})
+if (DEFINED CALF_SOURCE_DIR)
+    target_include_directories(libcapio_cl PRIVATE "$<BUILD_INTERFACE:${CALF_SOURCE_DIR}>")
+endif ()
 
 #####################################
 # Install rules
 #####################################
-install(TARGETS libcapio_cl
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
+if (CAPIO_CL_INSTALL)
+    include(CMakePackageConfigHelpers)
+
+    set(_CAPIO_CL_NEED_CALF_DEP OFF)
+    set(_CAPIO_CL_EXPORT_PACKAGE ON)
+    if (CALF_PROTOBUF AND TARGET calf::protobuf)
+        if (_CAPIO_CL_EXTERNAL_CALF)
+            set(_CAPIO_CL_NEED_CALF_DEP ON)
+        else ()
+            # Fetched calf::protobuf is not in an export set; still install static lib & headers
+            set(_CAPIO_CL_EXPORT_PACKAGE OFF)
+            message(WARNING "CAPIO_CL_INSTALL=ON with fetched calf::protobuf: skipping CMake package export (use pre-installed CALF or set CALF_PROTOBUF=OFF for CAPIO-CLConfig.cmake export).")
+        endif ()
+    endif ()
+
+    if (_CAPIO_CL_EXPORT_PACKAGE)
+        install(TARGETS libcapio_cl
+                EXPORT CAPIO-CLTargets
+                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+                LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        )
+    else ()
+        install(TARGETS libcapio_cl
+                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+                LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        )
+    endif ()
+
+    install(FILES capiocl.hpp
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+    install(DIRECTORY capiocl
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+            FILES_MATCHING PATTERN "*.h"
+    )
+    if (NOT _CAPIO_CL_EXTERNAL_JSONCONS)
+        install(DIRECTORY "${jsoncons_SOURCE_DIR}/include/"
+                DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        )
+    endif ()
+
+    if (_CAPIO_CL_EXPORT_PACKAGE)
+        set(_CAPIO_CL_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/CAPIO-CL")
+        install(EXPORT CAPIO-CLTargets
+                FILE CAPIO-CLTargets.cmake
+                NAMESPACE CAPIO-CL::
+                DESTINATION "${_CAPIO_CL_CMAKE_INSTALL_DIR}"
+        )
+
+        configure_package_config_file(
+                "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CAPIO-CLConfig.cmake.in"
+                "${CMAKE_CURRENT_BINARY_DIR}/CAPIO-CLConfig.cmake"
+                INSTALL_DESTINATION "${_CAPIO_CL_CMAKE_INSTALL_DIR}"
+        )
+        write_basic_package_version_file(
+                "${CMAKE_CURRENT_BINARY_DIR}/CAPIO-CLConfigVersion.cmake"
+                VERSION "${PROJECT_VERSION}"
+                COMPATIBILITY SameMajorVersion
+        )
+        install(FILES
+                "${CMAKE_CURRENT_BINARY_DIR}/CAPIO-CLConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/CAPIO-CLConfigVersion.cmake"
+                DESTINATION "${_CAPIO_CL_CMAKE_INSTALL_DIR}"
+        )
+    endif ()
+endif ()
 
 #####################################
 # Python bindings
@@ -218,14 +335,20 @@ if (CAPIO_CL_BUILD_TESTS)
 
     message(STATUS "Building CAPIO-CL tests")
 
-    FetchContent_Declare(
-            googletest
-            GIT_REPOSITORY https://github.com/google/googletest.git
-            GIT_TAG v1.14.0
-    )
+    find_package(GTest QUIET)
+    if (TARGET GTest::gtest_main)
+        message(STATUS "Using pre-installed GTest")
+    else ()
+        FetchContent_Declare(
+                googletest
+                GIT_REPOSITORY https://github.com/google/googletest.git
+                GIT_TAG v1.14.0
+        )
 
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(googletest)
+        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        FetchContent_MakeAvailable(googletest)
+    endif ()
 
     add_executable(CAPIO_CL_tests tests/cpp/main.cpp)
 
