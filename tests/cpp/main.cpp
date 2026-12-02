@@ -8,6 +8,10 @@
 const std::vector<std::string> CAPIO_CL_AVAIL_VERSIONS = {capiocl::CAPIO_CL_VERSION::V1,
                                                           capiocl::CAPIO_CL_VERSION::V1_1};
 
+const std::vector<std::string> CAPIO_CL_SERIALIZABLE_VERSIONS = {
+    capiocl::CAPIO_CL_VERSION::V1, capiocl::CAPIO_CL_VERSION::V1_1,
+    capiocl::CAPIO_CL_VERSION::V2};
+
 template <typename T> std::string demangled_name(const T &obj) {
     int status;
     const char *mangled = typeid(obj).name();
@@ -38,3 +42,4 @@ capiocl::engine::Engine *parseConfiguration(const std::filesystem::path &source,
 #include "test_monitor.hpp"
 #include "test_runtime_commit.hpp"
 #include "test_serialize_deserialize.hpp"
+#include "test_v2.hpp"

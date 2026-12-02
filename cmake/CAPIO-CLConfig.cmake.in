@@ -6,6 +6,10 @@ if(@_CAPIO_CL_EXTERNAL_JSONCONS@)
     find_dependency(jsoncons)
 endif()
 
+if(@_CAPIO_CL_EXTERNAL_YAMLCPP@)
+    find_dependency(yaml-cpp)
+endif()
+
 if(@_CAPIO_CL_NEED_CALF_DEP@)
     find_dependency(CALF)
 endif()

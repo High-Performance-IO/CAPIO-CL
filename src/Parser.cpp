@@ -1,11 +1,11 @@
 #include <filesystem>
-#include <fstream>
 
 #include "calf/StdOutLogger.h"
 #include "calf/StlLogger.h"
 #include "capiocl.hpp"
 #include "capiocl/engine.h"
 #include "capiocl/parser.h"
+#include "document.h"
 
 capiocl::parser::ParserException::ParserException(const std::string &msg) : message(msg) {
     START_LOG(calf_current_tid(), "call()");
@@ -77,16 +77,11 @@ capiocl::parser::Parser::parse(const configuration::CapioClConfiguration &config
         return engine;
     }
 
-    std::ifstream file(source);
-    if (!file.is_open()) {
-        LOG("failed to open parse source=%s", source.c_str());
-        throw ParserException("Failed to open file!");
-    }
     std::string capio_cl_release;
     {
         jsoncons::json doc;
         try {
-            doc = jsoncons::json::parse(file);
+            doc = document::load(source);
         } catch (const jsoncons::json_exception &e) {
             LOG("failed to decode JSON source=%s error=%s", source.c_str(), e.what());
             throw;
@@ -97,8 +92,6 @@ capiocl::parser::Parser::parse(const configuration::CapioClConfiguration &config
             capio_cl_release = doc["version"].as<std::string>();
         }
     }
-
-    file.close();
 
     UPDATE_CALF_WORKFLOW_NAME("");
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing CAPIO-CL config file for version:  %s",
@@ -111,6 +104,9 @@ capiocl::parser::Parser::parse(const configuration::CapioClConfiguration &config
     } else if (capio_cl_release == CAPIO_CL_VERSION::V1_1) {
         engine = available_parsers::parse_v1_1(source, resolve_prefix,
                                                store_only_in_memory == "true", &config);
+    } else if (capio_cl_release == CAPIO_CL_VERSION::V2) {
+        engine = available_parsers::parse_v2(source, resolve_prefix, store_only_in_memory == "true",
+                                             &config);
     } else {
         LOG("unsupported specification version=%s source=%s", capio_cl_release.c_str(),
             source.c_str());

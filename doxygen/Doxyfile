@@ -950,6 +950,7 @@ INPUT                  = .README.md         \
                          semantics.md       \
                          syntax_v1.md       \
                          syntax_v1_1.md     \
+                         syntax_v2.md       \
                          configuration.md
 
 # This tag can be used to specify the character encoding of the source files

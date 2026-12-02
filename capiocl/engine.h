@@ -1,11 +1,13 @@
 #ifndef CAPIO_CL_ENGINE_H
 #define CAPIO_CL_ENGINE_H
 #include <jsoncons/basic_json.hpp>
+#include <map>
 #include <shared_mutex>
 #include <vector>
 
 #include "capiocl.hpp"
 #include "capiocl/api.h"
+#include "capiocl/crypto.h"
 #include "capiocl/monitor.h"
 #include "capiocl/serializer.h"
 
@@ -40,6 +42,10 @@ struct CapioCLEntry final {
     bool excluded                      = false;
     /// @brief whether this entry is a file or a directory
     bool is_file                       = true;
+    /// @brief Home node policy: empty if unset, "create", or the name of a node
+    std::string home_node;
+    /// @brief Encryption settings
+    CryptoConfig crypto;
     // LCOV_EXCL_STOP
 
     /**
@@ -82,6 +88,7 @@ struct CapioCLEntry final {
  */
 class Engine final {
     friend class serializer::Serializer;
+    friend class parser::Parser;
 
     /// @brief Synchronization variable for locking
     mutable std::shared_mutex _shared_mutex;
@@ -112,6 +119,9 @@ class Engine final {
 
     /// @brief Hash map used to store the configuration from CAPIO-CL
     mutable std::unordered_map<std::string, CapioCLEntry> _capio_cl_entries;
+
+    /// @brief Named groups of paths, by alias name
+    std::map<std::string, std::vector<std::filesystem::path>> _aliases;
 
     /**
      * @brief Keys of #_capio_cl_entries that contain a glob character, mapped to their normalized
@@ -178,6 +188,14 @@ class Engine final {
         }
         return str;
     }
+
+    /**
+     * @brief Set the whole entry of a path, replacing any previous one. Unlike add(), the parent
+     * directory count is updated when the path is new.
+     * @param path File path name
+     * @param entry Entry to store
+     */
+    void _setEntry(const std::filesystem::path &path, const CapioCLEntry &entry) const;
 
     /**
      * @brief Insert a new empty default file in #_capio_cl_entries
@@ -416,6 +434,39 @@ class Engine final {
 
     /// @brief Set the home node for a given path
     void setHomeNode(const std::filesystem::path &path) const;
+
+    /**
+     * @brief Set the home node policy of a path
+     * @param path File path
+     * @param policy Empty to unset, "create", or the name of a node
+     */
+    void setHomeNodePolicy(const std::filesystem::path &path, const std::string &policy);
+
+    /// @brief Get the home node policy of a path, as configured
+    std::string getHomeNodePolicy(const std::filesystem::path &path) const;
+
+    /**
+     * @brief Set the encryption settings of a path. A default constructed CryptoConfig disables
+     * encryption.
+     * @param path File path
+     * @param crypto Encryption settings
+     */
+    void setCryptoConfig(const std::filesystem::path &path, const CryptoConfig &crypto);
+
+    /// @brief Get the encryption settings of a path
+    CryptoConfig getCryptoConfig(const std::filesystem::path &path) const;
+
+    /**
+     * @brief Define a named group of paths. Aliases are expanded when parsing a configuration:
+     * the engine keeps them so that they can be serialized again.
+     * @param name Name of the alias
+     * @param paths Paths grouped by the alias
+     * @throw std::invalid_argument if the name or the list of paths is empty
+     */
+    void setAlias(const std::string &name, const std::vector<std::filesystem::path> &paths);
+
+    /// @brief Get the aliases defined in this engine, by name
+    std::map<std::string, std::vector<std::filesystem::path>> getAliases() const;
 
     /// @brief Get current workflow name loaded from memory
     const std::string &getWorkflowName() const;

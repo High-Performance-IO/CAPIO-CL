@@ -3,103 +3,118 @@
   "title": "CAPIO-CL Configuration Schema v2.0",
   "type": "object",
   "definitions": {
-    "output_target": {
+    "crypto": {
+      "description": "Encryption of the entry: false, an algorithm name, or a full specification.",
+      "oneOf": [
+        { "const": false },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "algorithm": { "type": "string", "minLength": 1 },
+            "block_size": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Size in bytes of the encrypted blocks."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Secret key. Use ${NAME} to read it from the environment at run time."
+            }
+          },
+          "required": ["algorithm", "block_size"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "streaming": {
       "type": "object",
       "properties": {
-        "kind": {
-          "type": "string",
-          "enum": ["file", "dir"],
-          "description": "Type of output target."
-        },
-        "mode": {
-          "type": "string",
-          "enum": ["update", "no_update"],
-          "description": "Update mode for the output target."
-        },
         "commit": {
           "type": "string",
-          "description": "Commit rule for the output target."
+          "pattern": "^(on_close(:[1-9][0-9]{0,8})?|on_file|on_termination|n_files)$"
         },
-        "storage": {
-          "type": "string",
-          "enum": ["mem", "fs"],
-          "description": "Optional storage backend."
+        "n_files": { "type": "integer", "minimum": 0 },
+        "file_deps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
         },
-        "permanent": {
-          "type": "boolean",
-          "description": "Whether the output target is permanent."
-        }
+        "mode": { "type": "string", "enum": ["update", "no_update"] }
       },
-      "required": ["kind", "mode", "commit"],
       "additionalProperties": false,
       "allOf": [
         {
           "if": {
-            "properties": {
-              "kind": { "const": "file" }
-            },
-            "required": ["kind"]
+            "properties": { "commit": { "const": "on_file" } },
+            "required": ["commit"]
           },
-          "then": {
-            "properties": {
-              "commit": {
-                "type": "string",
-                "pattern": "^(on_close(:[0-9]+)?|on_termination)$"
-              }
-            }
-          }
+          "then": { "required": ["file_deps"] }
         },
         {
           "if": {
-            "properties": {
-              "kind": { "const": "dir" }
-            },
-            "required": ["kind"]
+            "properties": { "commit": { "const": "n_files" } },
+            "required": ["commit"]
           },
-          "then": {
-            "properties": {
-              "commit": {
-                "type": "string",
-                "pattern": "^(on_close(:[0-9]+)?|n_files:[0-9]+|on_termination)$"
-              }
-            }
-          }
+          "then": { "required": ["n_files"] }
         }
       ]
     },
-    "workflow_step": {
+    "storage": {
       "type": "object",
       "properties": {
-        "input_stream": {
-          "type": "array",
-          "description": "Input aliases or literal paths.",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          },
-          "minItems": 1
-        },
-        "output_stream": {
-          "type": "object",
-          "description": "Maps an output alias or path to its definition.",
-          "propertyNames": {
-            "type": "string",
-            "minLength": 1
-          },
-          "additionalProperties": {
-            "$ref": "#/definitions/output_target"
-          },
-          "minProperties": 1
+        "media": { "type": "string", "enum": ["memory", "fs"] },
+        "permanent": { "type": "boolean" },
+        "crypto": { "$ref": "#/definitions/crypto" },
+        "home_node": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Either create, or the name of the node the entry is pinned to."
         }
       },
-      "required": ["input_stream", "output_stream"],
       "additionalProperties": false
+    },
+    "rule": {
+      "type": "object",
+      "properties": {
+        "exclude": { "type": "boolean" },
+        "type": { "type": "string", "enum": ["file", "dir"] },
+        "producers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "consumers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "streaming": { "$ref": "#/definitions/streaming" },
+        "storage": { "$ref": "#/definitions/storage" }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["type"] },
+        {
+          "properties": { "exclude": { "const": true } },
+          "required": ["exclude"]
+        }
+      ],
+      "if": {
+        "properties": { "type": { "const": "file" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "streaming": {
+            "properties": { "commit": { "not": { "const": "n_files" } } },
+            "not": { "required": ["n_files"] }
+          }
+        }
+      }
     }
   },
   "properties": {
     "version": {
-      "type": "string",
-      "const": "2.0",
+      "enum": ["2.0", 2.0],
       "description": "Version of the CAPIO-CL configuration file"
     },
     "configuration": {
@@ -113,40 +128,25 @@
     },
     "aliases": {
       "type": "object",
-      "description": "Groups files or directories under a convenient alias name.",
-      "propertyNames": {
-        "type": "string",
-        "minLength": 1
-      },
+      "description": "Named groups of paths, which graph keys and file_deps may reference by name.",
+      "propertyNames": { "type": "string", "minLength": 1 },
       "additionalProperties": {
         "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
+        "minItems": 1,
+        "items": { "type": "string", "minLength": 1 }
       }
     },
-    "exclude": {
+    "graph": {
       "type": "array",
-      "description": "Paths or patterns to exclude.",
+      "description": "List of single key objects, each mapping a path, glob pattern or alias to its rule.",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "additionalProperties": { "$ref": "#/definitions/rule" }
       }
-    },
-    "io_graph": {
-      "type": "object",
-      "description": "Workflow steps and their I/O definitions.",
-      "propertyNames": {
-        "type": "string",
-        "minLength": 1
-      },
-      "additionalProperties": {
-        "$ref": "#/definitions/workflow_step"
-      },
-      "minProperties": 1
     }
   },
-  "required": ["version", "name", "io_graph"],
+  "required": ["version", "name", "graph"],
   "additionalProperties": false
 }

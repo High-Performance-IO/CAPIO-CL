@@ -60,11 +60,12 @@ At runtime, CAPIO-CL’s parser and engine components analyze, track, and manage
 - Python3 to bundle CAPIO-CL json schemas into target binaries
 - [danielaparker/jsoncons](https://github.com/danielaparker/jsoncons) to parse, serialize and validate CAPIO-CL JSON
   config files
+- [jbeder/yaml-cpp](https://github.com/jbeder/yaml-cpp) to read and write CAPIO-CL YAML config files
 - [GoogleTest](https://github.com/google/googletest) for automated testing
 - [pybind11](https://github.com/pybind/pybind11) when building python wheels
 - [CALF](https://github.com/High-Performance-IO/CALF) for both logs and CLI messages
 
-jsoncons, GoogleTest and pybind11 are fetched automatically by CMake — no manual setup required.
+jsoncons, yaml-cpp, GoogleTest and pybind11 are fetched automatically by CMake — no manual setup required.
 
 ### Steps
 
@@ -275,14 +276,16 @@ A simplified example of CAPIO-CL usage in C++:
 
 ```c++
 #include "capiocl.hpp"
+#include "capiocl/engine.h"
+#include "capiocl/serializer.h"
 
 int main() {
-    capiocl::Engine engine;
-    engine.newFile("Hello_World.txt")
+    capiocl::engine::Engine engine;
+    engine.newFile("Hello_World.txt");
     engine.print();
-    
-    // Dump engine to configuration file
-    capiocl::Serializer::dump(engine, "my_workflow", "my_workflow.json")
+
+    // Dump engine to a CAPIO-CL 2.0 configuration file (.yaml or .json)
+    capiocl::serializer::Serializer::dump(engine, "my_workflow.yaml");
     return 0;
 }
 ```
@@ -290,14 +293,14 @@ int main() {
 The `py_capio_cl` module provides access to CAPIO-CL’s core functionality through a high-level Python interface.
 
 ```python
-from py_capio_cl import Engine, Serializer
+from py_capio_cl import Engine, serialize
 
 engine = Engine()
 engine.newFile("Hello_World.txt")
 engine.print()
 
 # Dump engine to configuration file
-Serializer.dump(engine, "my_workflow", "my_workflow.json")
+serialize(engine, "my_workflow.yaml")
 ```
 
 ## Notes

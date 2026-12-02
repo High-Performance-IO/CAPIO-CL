@@ -1,0 +1,93 @@
+# CAPIO-CL v2 — complete example (YAML)
+version: "2.0"
+name: genomics_pipeline
+configuration: capio_runtime.toml        # optional TOML with runtime parameters
+
+graph:
+  # --- Single file, streamed as it is written, kept in memory -----------------
+  - data/raw/reads.fastq:
+      type: file
+      producers: [sequencer]
+      consumers: [aligner]
+      streaming:
+        commit: on_close                 # committed at the first close()
+        mode: no_update                  # consumers may read data as soon as it is written
+      storage:
+        media: memory
+        permanent: true                  # also flushed to the file system at the end
+        crypto: aes-256
+        home_node: create                # home node = node that creates the file
+
+  # --- File committed after N close() calls ------------------------------------
+  - data/aligned/sample.bam:
+      type: file
+      producers: [aligner]
+      consumers: [variant_caller, qc]
+      streaming:
+        commit: on_close:4               # committed after 4 close() operations
+        mode: update                     # consumers fire only once the file is committed
+      storage:
+        media: memory
+        permanent: false
+
+  # --- File committed when other files are committed (commit on file) ---------
+  - data/aligned/sample.bam.bai:
+      type: file
+      producers: [aligner]
+      consumers: [variant_caller]
+      streaming:
+        commit: on_file
+        file_deps:
+          - data/aligned/sample.bam
+        mode: update
+      storage:
+        media: fs
+        permanent: true
+
+  # --- Glob pattern: many files sharing the same rule --------------------------
+  - data/variants/chr*.vcf:
+      type: file
+      producers: [variant_caller]
+      consumers: [merger]
+      streaming:
+        commit: on_termination           # committed when the producer step ends
+        mode: update
+      storage:
+        media: memory
+        permanent: true
+        crypto: false
+        home_node: node01                # pin the file to a specific node
+
+  # --- Directory committed when it contains N files ----------------------------
+  - data/qc_reports:
+      type: dir
+      producers: [qc]
+      consumers: [report_builder]
+      streaming:
+        commit: n_files
+        n_files: 10
+        mode: no_update
+      storage:
+        media: memory
+        permanent: true
+        crypto: aes-256
+
+  # --- Directory with several producers and consumers --------------------------
+  - results/final:
+      type: dir
+      producers: [merger, report_builder]
+      consumers: [archiver, dashboard]
+      streaming:
+        commit: on_termination
+        mode: update
+      storage:
+        media: fs
+        permanent: true
+
+  # --- Files CAPIO must ignore -------------------------------------------------
+  - "*.log":
+      exclude: true
+  - tmp/*:
+      exclude: true
+  - data/raw/*.tmp:
+      exclude: true

@@ -71,6 +71,8 @@ struct CAPIO_CL_VERSION final {
     static constexpr char V1[]   = "1.0";
     /// @brief Release 1.1 of CAPIO-CL
     static constexpr char V1_1[] = "1.1";
+    /// @brief Release 2.0 of CAPIO-CL
+    static constexpr char V2[]   = "2.0";
 };
 
 namespace serializer {
@@ -85,6 +87,10 @@ class MonitorException;
 
 namespace engine {
 class Engine;
+}
+
+namespace parser {
+class Parser;
 }
 
 namespace configuration {
