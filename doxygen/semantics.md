@@ -1,4 +1,13 @@
-# Semantics of the CAPIO-CL coordination language
+# Semantics of the CAPIO-CL coordination language {#md_semantics}
+
+| Rule                  | Kind   | Keyword in a document                       |
+|-----------------------|--------|---------------------------------------------|
+| Commit on Termination | commit | `on_termination`                            |
+| Commit on Close       | commit | `on_close`, `on_close:N`                    |
+| Commit on File        | commit | `on_file`, with `file_deps`                 |
+| Commit on N-Files     | commit | `n_files` (2.0), `on_n_files` (1.x)         |
+| Fire on Commit        | firing | `mode: update`                              |
+| Fire no Update        | firing | `mode: no_update`                           |
 
 In this section, we introduce the streaming semantics that allow a CAPIO-CL implementation to transform a batch,
 file-based workflow into an in-situ workflow (i.e., a workflow where all steps are executed concurrently). To establish
@@ -13,11 +22,11 @@ In the following, we describe the semantics of the `commit rule` and then the se
 
 In the context of the producer-consumer paradigm, a file can be conceptualized as a data stream. The commit rule defines
 when a given data stream terminates, i.e., all consumers have received the so-called `end-of-stream` message, which
-tells them there will not be more data in input for that specific stream. The commit rule defines three distinct file
+tells them there will not be more data in input for that specific stream. The commit rule defines the following
 commit behaviors:
 
 - `Commit on Termination (CoT)`: Upon termination of a workflow step, all produced data files are committed to the file
-  system, becoming ready for consumption by all subsequent steps. The following Gant diagram visually explains the CoT
+  system, becoming ready for consumption by all subsequent steps. The following Gantt diagram visually explains the CoT
   semantics:
   
   ![The Commit on Termination rule](media/cot.png){ width=60% }
@@ -36,7 +45,7 @@ commit behaviors:
   Multicast counters exchange monotonic per-origin snapshots and are eventual and volatile. UDP loss can defer
   commitment, and origin death before propagation can lose a close; there is no durability, consensus, or
   authentication.
-  The following Gant diagram visually
+  The following Gantt diagram visually
   explains the CoC semantics:
   
   ![The Commit on Close rule](media/coc.png){ width=60% }
@@ -47,7 +56,7 @@ commit behaviors:
   This additional commit behavior introduces a dependency among files in the commit rule, expanding opportunities to
   leverage temporal parallelism for I/O operations across different workflow steps. Multiple dependencies use AND
   semantics and are evaluated transitively; unresolved dependency cycles remain uncommitted. Runtime dependencies are
-  concrete literal paths, and dependency glob patterns do not resolve. The following Gant diagram visually
+  concrete literal paths, and dependency glob patterns do not resolve. The following Gantt diagram visually
   explains the CoF semantics:
   
   ![The Commit on File rule](media/cof.png){ width=60% }
@@ -70,14 +79,14 @@ The CAPIO coordination language defines two distinct firing rules:
 - `Fire on-commit` (FoC): whenever the commit rule is satisfied for a given file, the file is unequivocally ready to be
   consumed. In other words, the commit rule implies the firing rule for the entire file. This rule is identified in the
   CAPIO-CL coordination language file with the keyword `mode` and value `update`.
-  The following Gant diagram visually explains the CoC semantics:
+  The following Gantt diagram visually explains the FoC semantics:
 
   ![The Fire on Commit rule](media/foc.png){ width=60% }
 
 - `Fire no update` (FnU): file records already written by producer modules, can be consumed immediately: the file
   content is ready to be read as soon as data is written into the file. It is identified in the CAPIO-CL coordination
   language file with the keyword `mode` and value `no_update`.
-  The following Gant diagram visually explains the CoC semantics:
+  The following Gantt diagram visually explains the FnU semantics:
 
   ![The Fire no Update rule](media/fnu.png){ width=60% }
 

@@ -9,8 +9,7 @@ const std::vector<std::string> CAPIO_CL_AVAIL_VERSIONS = {capiocl::CAPIO_CL_VERS
                                                           capiocl::CAPIO_CL_VERSION::V1_1};
 
 const std::vector<std::string> CAPIO_CL_SERIALIZABLE_VERSIONS = {
-    capiocl::CAPIO_CL_VERSION::V1, capiocl::CAPIO_CL_VERSION::V1_1,
-    capiocl::CAPIO_CL_VERSION::V2};
+    capiocl::CAPIO_CL_VERSION::V1, capiocl::CAPIO_CL_VERSION::V1_1, capiocl::CAPIO_CL_VERSION::V2};
 
 template <typename T> std::string demangled_name(const T &obj) {
     int status;

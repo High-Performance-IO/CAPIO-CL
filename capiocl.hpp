@@ -93,12 +93,14 @@ namespace parser {
 class Parser;
 }
 
+/// @brief Namespace containing the CAPIO-CL runtime configuration
 namespace configuration {
 class CapioClConfiguration;
 class CapioClConfigurationException;
 struct defaults;
 } // namespace configuration
 
+/// @brief Namespace containing the CAPIO-CL dynamic configuration API
 namespace api {
 class CapioClApiServer;
 }

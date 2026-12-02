@@ -146,8 +146,7 @@ jsoncons::json capiocl::document::load(const std::filesystem::path &source) {
     bool is_yaml = isYamlPath(source);
     if (!is_yaml && source.extension() != ".json") {
         const auto first = content.find_first_not_of(" \t\r\n");
-        is_yaml          = first == std::string::npos || (content[first] != '{' &&
-                                                 content[first] != '/');
+        is_yaml = first == std::string::npos || (content[first] != '{' && content[first] != '/');
     }
 
     if (!is_yaml) {

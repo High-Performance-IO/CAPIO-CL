@@ -1,71 +1,42 @@
-# CAPIO-CL V1.1 Language Specification
+# CAPIO-CL 1.1 {#md_syntax__v1__1}
 
-This document describes the syntax and semantics of the CAPIO-CL V1.1
-language.\
-Version 1.1 extends Version 1.0 by introducing two additional fields:
-`version` and `configuration`.
+Version 1.1 is [version 1.0](syntax_v1.md) with two additional fields. All other sections are
+unchanged. New documents should use [version 2.0](syntax_v2.md).
 
-------------------------------------------------------------------------
+| Field           | Required | Type   | Purpose                                |
+|-----------------|----------|--------|----------------------------------------|
+| `version`       | yes      | number | Must be `1.1`                          |
+| `configuration` | no       | string | TOML file with runtime parameters      |
 
-## 1. Version Field
+## Example
 
-The `version` field introduces an explicit versioning mechanism,
-allowing CAPIO-CL files to clearly indicate which syntax standard they
-follow.\
-This ensures compatibility and avoids ambiguity between V1.0 and V1.1
-documents.
-
-**Type:** float\
-**Purpose:** Identifies the CAPIO-CL language version\
-**Behavior:**\
-- If omitted, tools may assume legacy V1.0 behavior.\
-- If present (e.g., `1.1`), tools can activate V1.1 features.
-
-### Example (JSON)
-
+```yaml
+version: 1.1
+name: my_workflow
+configuration: engine-config.toml
+IO_Graph:
+  - name: writer
+    input_stream: []
+    output_stream: [file0.dat]
 ```
+
+```json
 {
   "version": 1.1,
-  ...
-}
-```
-
-------------------------------------------------------------------------
-
-## 2. Configuration Field
-
-CAPIO-CL V1.1 introduces a new optional field, `configuration`, which
-allows users to define runtime options for the `capiocl::Engine` class.
-
-The configuration is stored in a separate **TOML** file.\
-For details on valid TOML configuration syntax and supported engine
-parameters, refer to **configuration.md**.
-
-**Type:** string (file path)\
-**Purpose:** Supplies runtime engine settings\
-**Behavior:**\
-- File must be a valid TOML document.\
-- Engine loads configuration before execution.
-
-### Example (JSON + TOML)
-
-**capio.cl file:**
-
-```
-{
-  "version": 1.1,
+  "name": "my_workflow",
   "configuration": "engine-config.toml",
-  ...
+  "IO_Graph": [
+    {
+      "name": "writer",
+      "input_stream": [],
+      "output_stream": ["file0.dat"]
+    }
+  ]
 }
 ```
 
-**engine-config.toml:**
+## configuration
 
-``` 
-    [capiocl.monitor.mcast]
-    commit.ip   = "224.224.224.1"
-    commit.port = 12345
-    delay_ms = 300
-    homenode.ip   = "224.224.224.2"
-    homenode.port = 12345
-```
+The field names a [TOML configuration file](configuration.md).
+
+@note `Parser::parse` uses the configuration passed to it, and does not load this file.

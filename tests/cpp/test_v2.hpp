@@ -241,10 +241,9 @@ TEST(V2_SUITE_NAME, testLiteralKeyIsAcceptedWithWarning) {
 }
 
 TEST(V2_SUITE_NAME, testStreamingModeDefaultsAsInV1_1) {
-    const auto engine =
-        v2_test::parseGraph("  - a: {type: file, streaming: {commit: on_close}}\n"
-                            "  - b: {type: file}\n"
-                            "  - c: {type: file, streaming: {mode: update}}\n");
+    const auto engine = v2_test::parseGraph("  - a: {type: file, streaming: {commit: on_close}}\n"
+                                            "  - b: {type: file}\n"
+                                            "  - c: {type: file, streaming: {mode: update}}\n");
     EXPECT_EQ(engine->getFireRule("a"), capiocl::fireRules::NO_UPDATE);
     EXPECT_EQ(engine->getFireRule("b"), capiocl::fireRules::UPDATE);
     EXPECT_EQ(engine->getFireRule("c"), capiocl::fireRules::UPDATE);
@@ -252,13 +251,14 @@ TEST(V2_SUITE_NAME, testStreamingModeDefaultsAsInV1_1) {
 
 TEST(V2_SUITE_NAME, testAliases) {
     const std::filesystem::path path("./v2_alias.yaml");
-    v2_test::write(path, "version: \"2.0\"\n"
-                         "name: aliased\n"
-                         "aliases:\n"
-                         "  inputs: [in/a, in/b]\n"
-                         "graph:\n"
-                         "  - inputs: {type: file, producers: [gen]}\n"
-                         "  - out: {type: file, streaming: {commit: on_file, file_deps: [inputs, x]}}\n");
+    v2_test::write(path,
+                   "version: \"2.0\"\n"
+                   "name: aliased\n"
+                   "aliases:\n"
+                   "  inputs: [in/a, in/b]\n"
+                   "graph:\n"
+                   "  - inputs: {type: file, producers: [gen]}\n"
+                   "  - out: {type: file, streaming: {commit: on_file, file_deps: [inputs, x]}}\n");
     const std::unique_ptr<capiocl::engine::Engine> engine(parseConfiguration(path, "/data"));
 
     EXPECT_FALSE(engine->contains("/data/inputs"));
@@ -310,6 +310,59 @@ TEST(V2_SUITE_NAME, testIsFileOnUnseenPath) {
     capiocl::engine::Engine engine;
     EXPECT_TRUE(engine.isFile("never_seen"));
     EXPECT_FALSE(engine.isDirectory("never_seen_either"));
+}
+
+TEST(V2_SUITE_NAME, testConfigurationBlock) {
+    const std::filesystem::path path("./v2_configuration.yaml");
+    v2_test::write(path, "version: \"2.0\"\nname: test\n"
+                         "configuration:\n"
+                         "  resolve_path: run\n"
+                         "  store_all_in_memory: true\n"
+                         "  monitor:\n"
+                         "    filesystem: {enabled: false}\n"
+                         "    mcast:\n"
+                         "      enabled: false\n"
+                         "      delay_ms: 10\n"
+                         "      commit: {ip: 224.224.226.20, port: 26201}\n"
+                         "graph:\n  - a: {type: file}\n");
+
+    // the document alone provides the parameters
+    const std::unique_ptr<capiocl::engine::Engine> engine(capiocl::parser::Parser::parse(
+        capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()}})));
+    EXPECT_TRUE(engine->contains("run/a"));
+    EXPECT_TRUE(engine->isStoredInMemory("run/a"));
+
+    // parameters provided by the caller win
+    const std::unique_ptr<capiocl::engine::Engine> overridden(parseConfiguration(path, "other"));
+    EXPECT_TRUE(overridden->contains("other/a"));
+    EXPECT_FALSE(overridden->isStoredInMemory("other/a"));
+
+    // the block is serialized, without the prefix which is already applied to the paths
+    for (const auto *name : {"./v2_configuration_dump.yaml", "./v2_configuration_dump.json"}) {
+        capiocl::serializer::Serializer::dump(*engine, name);
+        const auto content = v2_test::read(name);
+        EXPECT_NE(content.find("delay_ms"), std::string::npos);
+        EXPECT_NE(content.find("26201"), std::string::npos);
+        EXPECT_EQ(content.find("resolve_path"), std::string::npos);
+        const std::unique_ptr<capiocl::engine::Engine> reloaded(capiocl::parser::Parser::parse(
+            capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", name}})));
+        EXPECT_TRUE(*reloaded == *engine);
+        std::filesystem::remove(name);
+    }
+    std::filesystem::remove(path);
+}
+
+TEST(V2_SUITE_NAME, testInvalidConfigurationBlock) {
+    for (const auto *block :
+         {"configuration: runtime.toml\n", "configuration: {workflow_name: other}\n",
+          "configuration: {config_path: other.yaml}\n",
+          "configuration: {dynamic_api: {port: 70000}}\n",
+          "configuration: {monitor: {mcast: {enabled: \"true\"}}}\n"}) {
+        const std::filesystem::path path("./v2_bad_configuration.yaml");
+        v2_test::write(path, std::string("version: \"2.0\"\nname: test\n") + block + "graph: []\n");
+        EXPECT_THROW(parseConfiguration(path), capiocl::parser::ParserException) << block;
+        std::filesystem::remove(path);
+    }
 }
 
 #endif // CAPIO_CL_TEST_V2_HPP

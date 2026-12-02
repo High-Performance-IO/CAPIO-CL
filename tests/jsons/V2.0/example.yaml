@@ -1,7 +1,12 @@
 # CAPIO-CL v2 — complete example (YAML)
 version: "2.0"
 name: genomics_pipeline
-configuration: capio_runtime.toml        # optional TOML with runtime parameters
+configuration:                           # optional runtime parameters
+  monitor:
+    filesystem:
+      enabled: true
+    mcast:
+      enabled: false
 
 graph:
   # --- Single file, streamed as it is written, kept in memory -----------------

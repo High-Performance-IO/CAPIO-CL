@@ -1362,9 +1362,9 @@ capiocl::engine::CapioCLEntry capiocl::engine::CapioCLEntry::fromJson(const std:
     entry.home_node       = j.get_value_or<std::string>("home_node", entry.home_node);
     if (j.contains("crypto")) {
         const auto &crypto = j["crypto"];
-        entry.crypto       = CryptoConfig(
-            crypto.get_value_or<std::string>("algorithm", ""),
-            crypto.get_value_or<long>("block_size", 0), crypto.get_value_or<std::string>("key", ""));
+        entry.crypto       = CryptoConfig(crypto.get_value_or<std::string>("algorithm", ""),
+                                          crypto.get_value_or<long>("block_size", 0),
+                                          crypto.get_value_or<std::string>("key", ""));
     }
 
     LOG("decoded entry producers=%zu consumers=%zu dependencies=%zu commit_rule=%s fire_rule=%s",

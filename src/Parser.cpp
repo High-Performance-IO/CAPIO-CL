@@ -3,6 +3,7 @@
 #include "calf/StdOutLogger.h"
 #include "calf/StlLogger.h"
 #include "capiocl.hpp"
+#include "capiocl/configuration.h"
 #include "capiocl/engine.h"
 #include "capiocl/parser.h"
 #include "document.h"
@@ -113,6 +114,9 @@ capiocl::parser::Parser::parse(const configuration::CapioClConfiguration &config
         throw ParserException("Invalid CAPIO-CL specification version!");
     }
 
+    // a document may enable the API too: ask the configuration the engine ended up with
+    engine->configuration.getParameter("capiocl.dynamic_api.enabled", &dynamic_api_enabled,
+                                       "false");
     if (dynamic_api_enabled == "true") {
         engine->startApiServer();
     }

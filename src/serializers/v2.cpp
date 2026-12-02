@@ -37,8 +37,7 @@ std::vector<std::string> dependencyReferences(const std::vector<std::filesystem:
             continue;
         }
         for (const auto &path : paths) {
-            remaining.erase(std::remove(remaining.begin(), remaining.end(), path),
-                            remaining.end());
+            remaining.erase(std::remove(remaining.begin(), remaining.end(), path), remaining.end());
         }
         references.push_back(name);
     }
@@ -147,8 +146,8 @@ void capiocl::serializer::Serializer::available_serializers::serialize_v2(
     std::map<std::string, capiocl::engine::CapioCLEntry> rules;
     std::unordered_set<std::string> grouped;
     for (const auto &[name, paths] : aliases) {
-        const auto first      = files.find(paths.front().string());
-        const auto same_rule  = [&](const auto &path) {
+        const auto first     = files.find(paths.front().string());
+        const auto same_rule = [&](const auto &path) {
             const auto file = files.find(path.string());
             return file != files.end() && grouped.count(path.string()) == 0 &&
                    first->second == file->second;
@@ -177,6 +176,14 @@ void capiocl::serializer::Serializer::available_serializers::serialize_v2(
     jsoncons::ojson doc = jsoncons::ojson::object();
     doc["version"]      = CAPIO_CL_VERSION::V2;
     doc["name"]         = engine.getWorkflowName();
+    if (!engine._document_configuration.empty()) {
+        auto block = jsoncons::ojson::parse(engine._document_configuration);
+        // paths are written already resolved: a prefix would be applied to them twice
+        block.erase("resolve_path");
+        if (!block.empty()) {
+            doc["configuration"] = std::move(block);
+        }
+    }
     if (!aliases.empty()) {
         jsoncons::ojson block = jsoncons::ojson::object();
         for (const auto &[name, paths] : aliases) {

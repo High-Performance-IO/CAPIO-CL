@@ -1,7 +1,16 @@
 {
   "version": "2.0",
   "name": "genomics_pipeline",
-  "configuration": "capio_runtime.toml",
+  "configuration": {
+    "monitor": {
+      "filesystem": {
+        "enabled": true
+      },
+      "mcast": {
+        "enabled": false
+      }
+    }
+  },
   "graph": [
     {
       "data/raw/reads.fastq": {

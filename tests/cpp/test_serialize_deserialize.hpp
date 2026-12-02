@@ -177,7 +177,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPre
         }
 
         capiocl::serializer::Serializer::dump(engine, config_path, true, _cl_version);
-        auto compressed = parseConfiguration(config_path);
+        auto compressed  = parseConfiguration(config_path);
         const auto paths = compressed->getPaths();
 
         EXPECT_EQ(paths.size(), 2);
@@ -192,8 +192,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPre
         EXPECT_TRUE(compressed->isProducer(regular.front(), "producer"));
         EXPECT_TRUE(compressed->isConsumer(regular.front(), "consumer"));
 
-        EXPECT_EQ(compressed->getCommitRule(special.front()),
-                  capiocl::commitRules::ON_TERMINATION);
+        EXPECT_EQ(compressed->getCommitRule(special.front()), capiocl::commitRules::ON_TERMINATION);
         EXPECT_EQ(compressed->getFireRule(special.front()), capiocl::fireRules::UPDATE);
         EXPECT_FALSE(compressed->isStoredInMemory(special.front()));
         EXPECT_FALSE(compressed->isPermanent(special.front()));

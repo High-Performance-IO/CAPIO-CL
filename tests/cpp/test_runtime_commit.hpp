@@ -1,8 +1,8 @@
 #ifndef CAPIO_CL_RUNTIME_COMMIT_HPP
 #define CAPIO_CL_RUNTIME_COMMIT_HPP
 
-#include <atomic>
 #include <arpa/inet.h>
+#include <atomic>
 #include <fcntl.h>
 #include <fstream>
 #include <netinet/in.h>
@@ -34,18 +34,16 @@ class RuntimeTestScope final {
 
     RuntimeTestScope()
         : root(std::filesystem::temp_directory_path() /
-               ("capiocl-runtime-" + std::to_string(getpid()) + "-" +
-                std::to_string(sequence++))),
+               ("capiocl-runtime-" + std::to_string(getpid()) + "-" + std::to_string(sequence++))),
           data(root / "data"), metadata(root / "metadata"),
           runtime_configuration(root / "runtime.toml") {
         std::filesystem::remove_all(root);
         std::filesystem::create_directories(data);
-        std::ofstream(runtime_configuration)
-            << "[capiocl.monitor.filesystem]\n"
-            << "enabled = true\n"
-            << "metadata_dir = \"" << metadata.string() << "\"\n\n"
-            << "[capiocl.monitor.mcast]\n"
-            << "enabled = false\n";
+        std::ofstream(runtime_configuration) << "[capiocl.monitor.filesystem]\n"
+                                             << "enabled = true\n"
+                                             << "metadata_dir = \"" << metadata.string() << "\"\n\n"
+                                             << "[capiocl.monitor.mcast]\n"
+                                             << "enabled = false\n";
     }
 
     ~RuntimeTestScope() { std::filesystem::remove_all(root); }
@@ -69,14 +67,12 @@ class RuntimeTestScope final {
         });
     }
 
-    [[nodiscard]] std::filesystem::path file(const std::string &name) const {
-        return data / name;
-    }
+    [[nodiscard]] std::filesystem::path file(const std::string &name) const { return data / name; }
 
     [[nodiscard]] std::filesystem::path closeMetadata(const std::filesystem::path &path,
                                                       const std::string &name) const {
-        const auto encoded = hexEncode(
-            std::filesystem::absolute(path).lexically_normal().generic_string());
+        const auto encoded =
+            hexEncode(std::filesystem::absolute(path).lexically_normal().generic_string());
         auto directory = metadata / "capiocl" / "close-counts";
         for (size_t offset = 0; offset < encoded.size(); offset += 64) {
             directory /= encoded.substr(offset, 64);
@@ -85,8 +81,8 @@ class RuntimeTestScope final {
     }
 
     [[nodiscard]] std::filesystem::path closeLock(const std::filesystem::path &path) const {
-        const auto encoded = hexEncode(
-            std::filesystem::absolute(path).lexically_normal().generic_string());
+        const auto encoded =
+            hexEncode(std::filesystem::absolute(path).lexically_normal().generic_string());
         auto directory = metadata / "capiocl" / "close-locks";
         for (size_t offset = 0; offset < encoded.size(); offset += 64) {
             directory /= encoded.substr(offset, 64);
@@ -275,7 +271,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, multicastSnapshotsMergeByMaximum) {
 
 TEST(RUNTIME_COMMIT_SUITE_NAME, multicastRejectsMalformedAndOversizedMessages) {
     RuntimeTestScope scope;
-    const auto path = scope.file("malformed-multicast");
+    const auto path       = scope.file("malformed-multicast");
     const auto normalized = std::filesystem::absolute(path).lexically_normal().string();
     capiocl::engine::Engine engine(false);
     useMulticastMonitor(engine);
@@ -385,7 +381,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, simultaneousFirstCloseIsProcessSafe) {
 
 TEST(RUNTIME_COMMIT_SUITE_NAME, concurrentExplicitCommitWinsBelowThreshold) {
     RuntimeTestScope scope;
-    const auto path = scope.file("explicit-race");
+    const auto path      = scope.file("explicit-race");
     const auto lock_path = scope.closeLock(path);
     std::filesystem::create_directories(lock_path.parent_path());
     int ready[2], release[2];
@@ -492,8 +488,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, fileSystemCloseMetadataRejectsSymlinks) {
     const auto counter      = scope.closeMetadata(counter_path, "count");
     std::filesystem::create_directories(counter.parent_path());
     std::filesystem::create_symlink(target, counter);
-    EXPECT_THROW(monitor.increaseCloseCount(counter_path, 2),
-                 capiocl::monitor::MonitorException);
+    EXPECT_THROW(monitor.increaseCloseCount(counter_path, 2), capiocl::monitor::MonitorException);
     EXPECT_FALSE(std::filesystem::exists(scope.closeLock(counter_path)));
     expect_target_unchanged();
 
@@ -501,8 +496,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, fileSystemCloseMetadataRejectsSymlinks) {
     const auto temporary      = scope.closeMetadata(temporary_path, "count.tmp");
     std::filesystem::create_directories(temporary.parent_path());
     std::filesystem::create_symlink(target, temporary);
-    EXPECT_THROW(monitor.increaseCloseCount(temporary_path, 2),
-                 capiocl::monitor::MonitorException);
+    EXPECT_THROW(monitor.increaseCloseCount(temporary_path, 2), capiocl::monitor::MonitorException);
     EXPECT_FALSE(std::filesystem::exists(scope.closeLock(temporary_path)));
     expect_target_unchanged();
 
@@ -512,8 +506,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, fileSystemCloseMetadataRejectsSymlinks) {
     std::filesystem::create_directories(commit_count.parent_path());
     std::ofstream(commit_count) << "1\n";
     std::filesystem::create_symlink(target, commit);
-    EXPECT_THROW(monitor.increaseCloseCount(commit_path, 2),
-                 capiocl::monitor::MonitorException);
+    EXPECT_THROW(monitor.increaseCloseCount(commit_path, 2), capiocl::monitor::MonitorException);
     EXPECT_FALSE(std::filesystem::exists(scope.closeLock(commit_path)));
     expect_target_unchanged();
 }
@@ -526,8 +519,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, fileSystemCloseCounterRejectsTrailingDataAndOver
     const auto trailing      = scope.closeMetadata(trailing_path, "count");
     std::filesystem::create_directories(trailing.parent_path());
     std::ofstream(trailing) << "1 trailing\n";
-    EXPECT_THROW(monitor.increaseCloseCount(trailing_path, 2),
-                 capiocl::monitor::MonitorException);
+    EXPECT_THROW(monitor.increaseCloseCount(trailing_path, 2), capiocl::monitor::MonitorException);
     EXPECT_FALSE(std::filesystem::exists(scope.closeLock(trailing_path)));
     std::ifstream trailing_input(trailing);
     std::string trailing_value;
@@ -538,8 +530,7 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, fileSystemCloseCounterRejectsTrailingDataAndOver
     const auto overflow      = scope.closeMetadata(overflow_path, "count");
     std::filesystem::create_directories(overflow.parent_path());
     std::ofstream(overflow) << std::numeric_limits<long>::max() << '\n';
-    EXPECT_THROW(monitor.increaseCloseCount(overflow_path, 2),
-                 capiocl::monitor::MonitorException);
+    EXPECT_THROW(monitor.increaseCloseCount(overflow_path, 2), capiocl::monitor::MonitorException);
     EXPECT_FALSE(std::filesystem::exists(scope.closeLock(overflow_path)));
     std::ifstream input(overflow);
     long persisted = 0;

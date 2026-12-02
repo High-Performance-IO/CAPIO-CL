@@ -42,6 +42,7 @@ struct capiocl::configuration::defaults {
 /// @brief Load configuration and store it from a CAPIO-CL TOML configuration file
 class capiocl::configuration::CapioClConfiguration {
     friend class engine::Engine;
+    friend class parser::Parser;
     std::unordered_map<std::string, std::string> config;
 
   protected:
@@ -76,7 +77,7 @@ class capiocl::configuration::CapioClConfiguration {
     void loadDefaults();
 
     /**
-     * Get a string value
+     * Get an integer value
      * @param key key of option to get
      * @param value reference in which value will be stored
      * @param def_value default value if @p key is not found in current configuration
@@ -84,7 +85,7 @@ class capiocl::configuration::CapioClConfiguration {
     void getParameter(const std::string &key, int *value, int def_value) const;
 
     /**
-     * Get a integer value
+     * Get a string value
      * @param key key of option to get
      * @param value reference in which value will be stored
      * @param def_value default value if @p key is not found in current configuration

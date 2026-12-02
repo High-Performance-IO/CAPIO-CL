@@ -39,8 +39,8 @@ PYBIND11_MODULE(_py_capio_cl, m) {
     commit_rules.attr("ON_N_FILES")     = py::str(capiocl::commitRules::ON_N_FILES);
     commit_rules.attr("ON_TERMINATION") = py::str(capiocl::commitRules::ON_TERMINATION);
 
-    py::module_ VERSION = m.def_submodule("VERSION", "CAPIO-CL version");
-    VERSION.attr("V1")  = py::str(capiocl::CAPIO_CL_VERSION::V1);
+    py::module_ VERSION  = m.def_submodule("VERSION", "CAPIO-CL version");
+    VERSION.attr("V1")   = py::str(capiocl::CAPIO_CL_VERSION::V1);
     VERSION.attr("V1_1") = py::str(capiocl::CAPIO_CL_VERSION::V1_1);
     VERSION.attr("V2")   = py::str(capiocl::CAPIO_CL_VERSION::V2);
 

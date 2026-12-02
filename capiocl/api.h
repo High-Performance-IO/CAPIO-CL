@@ -6,10 +6,11 @@
 #include "capiocl.hpp"
 #include "configuration.h"
 
-/// @brief Class that exposes a REST Web Server to interact with the current configuration
+/// @brief Listens on a UDP multicast group for rules changing the configuration of an engine at
+/// run time
 class capiocl::api::CapioClApiServer {
 
-    /// @brief asynchronous running webserver thread
+    /// @brief thread receiving the rules
     std::thread _webApiThread;
 
     /// @brief port on which the current server runs

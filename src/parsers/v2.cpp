@@ -6,6 +6,7 @@
 #include "calf/StlLogger.h"
 #include "capio_cl_json_schemas.hpp"
 #include "capiocl.hpp"
+#include "capiocl/configuration.h"
 #include "capiocl/engine.h"
 #include "capiocl/environment.h"
 #include "capiocl/parser.h"
@@ -29,6 +30,19 @@ std::vector<std::string> applications(const jsoncons::json &rule, const char *ke
         }
     }
     return names;
+}
+
+/// @brief Flatten the configuration block into the keys used by a TOML configuration file
+void flatten(const jsoncons::json &block, const std::string &prefix,
+             std::unordered_map<std::string, std::string> &keys) {
+    for (const auto &member : block.object_range()) {
+        const auto key = prefix + "." + std::string(member.key());
+        if (member.value().is_object()) {
+            flatten(member.value(), key, keys);
+        } else {
+            keys[key] = member.value().as<std::string>();
+        }
+    }
 }
 
 /// @brief Read the crypto field. Environment references are checked but kept unresolved.
@@ -57,10 +71,35 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     START_LOG(calf_current_tid(), "call()");
 
     const auto doc = document::load(source);
+    if (doc.is_object() && doc.contains("configuration") && doc["configuration"].is_string()) {
+        throw ParserException("In CAPIO-CL 2.0 configuration is a block of runtime parameters, "
+                              "not the path of a TOML file");
+    }
     validate_json(doc, schema_v2);
 
+    // ---- runtime configuration ----
+    // The parameters of the document, overridden by those provided by the caller
+    configuration::CapioClConfiguration runtime;
+    const bool has_block = doc.contains("configuration");
+    if (has_block) {
+        flatten(doc["configuration"], "capiocl", runtime.config);
+    }
+    if (config != nullptr) {
+        for (const auto &[key, value] : config->config) {
+            runtime.config[key] = value;
+        }
+    }
+
     auto engine = std::unique_ptr<engine::Engine>(
-        config == nullptr ? new engine::Engine(false) : new engine::Engine(*config));
+        config == nullptr && !has_block ? new engine::Engine(true) : new engine::Engine(runtime));
+    if (has_block) {
+        engine->_document_configuration = doc["configuration"].to_string();
+    }
+
+    std::string prefix, memory_only;
+    runtime.getParameter("capiocl.resolve_path", &prefix, resolve_prefix.string());
+    runtime.getParameter("capiocl.store_all_in_memory", &memory_only,
+                         store_only_in_memory ? "true" : "false");
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();
@@ -72,15 +111,6 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing configuration for workflow: %s",
                      workflow_name.c_str());
 
-    // ---- CAPIO-CL TOML CONFIGURATION ----
-    if (config == nullptr) {
-        if (doc.contains("configuration")) {
-            engine->loadConfiguration(doc["configuration"].as<std::string>());
-        } else {
-            engine->useDefaultConfiguration();
-        }
-    }
-
     // ---- aliases ----
     std::map<std::string, std::vector<std::filesystem::path>> aliases;
     if (doc.contains("aliases")) {
@@ -91,7 +121,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
                 if (doc["aliases"].contains(file)) {
                     throw ParserException("Aliases cannot reference other aliases: " + file);
                 }
-                paths.push_back(resolve(file, resolve_prefix));
+                paths.push_back(resolve(file, prefix));
             }
         }
     }
@@ -104,7 +134,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
         if (const auto alias = aliases.find(reference); alias != aliases.end()) {
             return alias->second;
         }
-        return std::vector<std::filesystem::path>{resolve(reference, resolve_prefix)};
+        return std::vector<std::filesystem::path>{resolve(reference, prefix)};
     };
 
     // ---- graph ----
@@ -185,12 +215,12 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     }
 
     // ---- Store only in memory ----
-    if (store_only_in_memory) {
+    if (memory_only == "true") {
         CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Storing all files in memory");
         engine->setAllStoreInMemory();
     }
 
     LOG("parsed v2 source=%s workflow=%s entries=%zu memory_only=%d", source.string().c_str(),
-        workflow_name.c_str(), engine->size(), static_cast<int>(store_only_in_memory));
+        workflow_name.c_str(), engine->size(), static_cast<int>(memory_only == "true"));
     return engine.release();
 }

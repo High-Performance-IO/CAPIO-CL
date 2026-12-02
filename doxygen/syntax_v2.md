@@ -1,4 +1,4 @@
-# CAPIO-CL V2.0 Language Specification
+# CAPIO-CL 2.0 {#md_syntax__v2}
 
 CAPIO-CL V2.0 describes a workflow around its files: each entry of the `graph`
 maps a path, or a glob pattern, to the rule that applies to it. Documents can be
@@ -8,11 +8,9 @@ written in YAML or JSON. Versions 1.0 and 1.1 keep working, in both formats.
 
 ## 1. Document format
 
-The format is chosen by the file extension: `.yaml` and `.yml` are read as YAML,
-`.json` as JSON. For other extensions, a document starting with `{` or `/` is
-read as JSON, otherwise as YAML. Unquoted YAML scalars are typed according to the
-YAML 1.2 core schema: quote strings such as `"true"` or `"123"`. Patterns
-starting with `*` must be quoted.
+Documents can be written in YAML or JSON, as described in [the language](language.md). In YAML,
+quote strings that look like another type, such as `"2.0"` or `"true"`, and patterns starting
+with `*`.
 
 ## 2. Top level fields
 
@@ -20,16 +18,70 @@ starting with `*` must be quoted.
 |-----------------|----------|----------------------------------------------|
 | `version`       | yes      | `"2.0"`                                      |
 | `name`          | yes      | Name of the workflow                         |
-| `configuration` | no       | TOML file with runtime parameters            |
+| `configuration` | no       | Runtime parameters, see below                |
 | `aliases`       | no       | Named groups of paths                        |
 | `graph`         | yes      | List of single key mappings: path to rule    |
 
-Like in V1.1, `configuration` is not loaded when the engine is built with
-`Parser::parse`, which uses the configuration passed to it.
+### configuration
+
+The runtime parameters, which 1.x documents keep in a separate TOML file, can be written in the
+document itself. The block is optional, and mirrors the `capiocl` table of the
+[TOML configuration](configuration.md): a key such as `capiocl.monitor.mcast.delay_ms` is written
+as `delay_ms`, inside `mcast`, inside `monitor`.
+
+```yaml
+configuration:
+  resolve_path: /data/run-42
+  store_all_in_memory: false
+  dynamic_api:
+    enabled: false
+    ip: 224.224.224.3
+    port: 11223
+  monitor:
+    filesystem:
+      enabled: true
+      metadata_dir: /shared/trusted/run-42
+      root: ""
+    mcast:
+      enabled: true
+      delay_ms: 300
+      commit: {ip: 224.224.224.1, port: 12345}
+      homenode: {ip: 224.224.224.2, port: 12345}
+```
+
+```json
+"configuration": {
+  "resolve_path": "/data/run-42",
+  "store_all_in_memory": false,
+  "dynamic_api": { "enabled": false, "ip": "224.224.224.3", "port": 11223 },
+  "monitor": {
+    "filesystem": { "enabled": true, "metadata_dir": "/shared/trusted/run-42", "root": "" },
+    "mcast": {
+      "enabled": true,
+      "delay_ms": 300,
+      "commit": { "ip": "224.224.224.1", "port": 12345 },
+      "homenode": { "ip": "224.224.224.2", "port": 12345 }
+    }
+  }
+}
+```
+
+- A parameter given by the program calling `Parser::parse`, for instance through its own TOML
+  file, overrides the one of the document.
+- Monitors are disabled unless enabled by the document or by the caller.
+- The workflow name is the top level `name`, so there is no `workflow_name`. There is no
+  `config_path` either, as the document is already being read.
+- Unknown keys and values of the wrong type are rejected. `${NAME}` references are not expanded
+  in this block.
+- The serializer keeps the block of the parsed document, without `resolve_path`: the paths it
+  writes already include the prefix.
+
+@warning A document can enable the [dynamic API](configuration.md), which accepts
+unauthenticated rules from the network. Review documents coming from others.
 
 ### aliases
 
-``` yaml
+```yaml
 aliases:
   raw_reads: [data/raw/a.fastq, data/raw/b.fastq]
 
@@ -42,6 +94,21 @@ graph:
       streaming:
         commit: on_file
         file_deps: [raw_reads]
+```
+
+```json
+"aliases": {
+  "raw_reads": ["data/raw/a.fastq", "data/raw/b.fastq"]
+},
+"graph": [
+  { "raw_reads": { "type": "file", "producers": ["sequencer"] } },
+  {
+    "data/index": {
+      "type": "file",
+      "streaming": { "commit": "on_file", "file_deps": ["raw_reads"] }
+    }
+  }
+]
 ```
 
 An alias can be used as a `graph` key or inside `file_deps`. A key or dependency
@@ -83,16 +150,24 @@ entry without a `streaming` section uses `update`.
 | `home_node` |         | `create`, or the name of the node to pin the file to    |
 
 `crypto` and `home_node` are stored by the engine and returned to the runtime
-(`getCryptoConfig`, `getHomeNodePolicy`). CAPIO-CL itself does not encrypt data or
+(see the [programming guide](programming.md)). CAPIO-CL itself does not encrypt data or
 place files.
 
 ### crypto
 
-``` yaml
+```yaml
 crypto:
   algorithm: aes-256        # required
   block_size: 4096          # required, in bytes
   key: ${CAPIO_SECRET_KEY}  # optional
+```
+
+```json
+"crypto": {
+  "algorithm": "aes-256",
+  "block_size": 4096,
+  "key": "${CAPIO_SECRET_KEY}"
+}
 ```
 
 A `key` written in clear text is accepted, but the parser prints a warning: it
@@ -101,35 +176,80 @@ stays readable in the configuration and in any file serialized from it.
 `crypto: false` disables encryption. `crypto: aes-256` is a short form using a
 block size of 4096 bytes and no key.
 
-## 4. Environment variables
+## 4. Passing secrets with environment variables
 
-The `algorithm` and `key` fields of `crypto` may contain `${NAME}` references.
-They are stored as written and resolved from the environment of the process each
-time `CryptoConfig::getKey` or `CryptoConfig::getAlgorithm` is called, which fails
-if a variable is not set. `getRawKey` and `getRawAlgorithm` return the text as
-configured.
-Serialized configurations contain the references, never their values. Inside a
-YAML flow mapping, quote the reference: `{key: "${NAME}"}`.
+A secret key does not need to be written in a document. Write a `${NAME}` reference instead, and
+set the environment variable `NAME` in the process that uses the key:
 
-## 5. API
-
-``` c++
-const auto crypto = engine->getCryptoConfig("data/raw/reads.fastq");
-if (crypto.isEnabled()) {
-    encrypt(crypto.getAlgorithm(), crypto.getBlockSize(), crypto.getKey());
-}
+```yaml
+graph:
+  - data/raw/reads.fastq:
+      type: file
+      storage:
+        crypto:
+          algorithm: aes-256
+          block_size: 4096
+          key: ${CAPIO_SECRET_KEY}
 ```
 
-`CryptoConfig` is read only. To change the settings of a path, build a new one and
-pass it to `Engine::setCryptoConfig`.
+```json
+"graph": [
+  {
+    "data/raw/reads.fastq": {
+      "type": "file",
+      "storage": {
+        "crypto": {
+          "algorithm": "aes-256",
+          "block_size": 4096,
+          "key": "${CAPIO_SECRET_KEY}"
+        }
+      }
+    }
+  }
+]
+```
 
-`Serializer::dump` writes V2.0 unless another version is requested.
+```bash
+export CAPIO_SECRET_KEY="$(cat /run/secrets/capio.key)"
+```
 
-## 6. Example
+The runtime then reads the value with `CryptoConfig::getKey`:
 
-``` yaml
+```cpp
+const std::string key = engine->getCryptoConfig("data/raw/reads.fastq").getKey();
+```
+
+### Rules
+
+| Topic             | Behaviour                                                                          |
+|-------------------|------------------------------------------------------------------------------------|
+| Where it works    | The `key` and `algorithm` fields of `crypto`. Elsewhere `${NAME}` is plain text    |
+| Variable names    | Letters, digits and `_`, not starting with a digit                                 |
+| Composition       | Several references and text can be combined. Values are not expanded again         |
+| When it is read   | On every call to `getKey` or `getAlgorithm`, not while parsing                     |
+| Missing variable  | The call throws `std::invalid_argument` (`ValueError` in Python). Parsing succeeds |
+| Malformed `${`    | The parser throws `ParserException`                                                |
+| YAML flow style   | Quote the reference: `{key: "${NAME}"}`                                            |
+
+`getRawKey` returns the text as configured. Serialized documents, and rules sent through the
+[dynamic API](configuration.md), contain that text and never the value of the variable.
+
+### Keys in clear text
+
+A `key` written in clear text, even partly as in `prefix-${NAME}`, is accepted, but the parser
+prints a warning. The text stays readable in the document, in every document serialized from it
+and in the rules sent through the dynamic API.
+
+## 5. Example
+
+```yaml
 version: "2.0"
 name: genomics_pipeline
+
+configuration:
+  monitor:
+    filesystem:
+      enabled: true
 
 graph:
   - data/raw/reads.fastq:
@@ -158,5 +278,43 @@ graph:
       exclude: true
 ```
 
-The complete schema is in `schema/v2.json`. Complete examples are in
-`tests/jsons/V2.0/`.
+```json
+{
+  "version": "2.0",
+  "name": "genomics_pipeline",
+  "configuration": { "monitor": { "filesystem": { "enabled": true } } },
+  "graph": [
+    {
+      "data/raw/reads.fastq": {
+        "type": "file",
+        "producers": ["sequencer"],
+        "consumers": ["aligner"],
+        "streaming": { "commit": "on_close", "mode": "no_update" },
+        "storage": {
+          "media": "memory",
+          "permanent": true,
+          "crypto": {
+            "algorithm": "aes-256",
+            "block_size": 4096,
+            "key": "${CAPIO_SECRET_KEY}"
+          },
+          "home_node": "create"
+        }
+      }
+    },
+    {
+      "data/qc_reports": {
+        "type": "dir",
+        "producers": ["qc"],
+        "consumers": ["report_builder"],
+        "streaming": { "commit": "n_files", "n_files": 10 }
+      }
+    },
+    { "*.log": { "exclude": true } }
+  ]
+}
+```
+
+See the complete
+[schema](https://github.com/High-Performance-IO/CAPIO-CL/blob/main/schema/v2.json) and
+[examples](https://github.com/High-Performance-IO/CAPIO-CL/tree/main/tests/jsons/V2.0).
