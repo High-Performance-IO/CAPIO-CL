@@ -344,8 +344,9 @@ TEST(V2_SUITE_NAME, testConfigurationBlock) {
         EXPECT_NE(content.find("delay_ms"), std::string::npos);
         EXPECT_NE(content.find("26201"), std::string::npos);
         EXPECT_EQ(content.find("resolve_path"), std::string::npos);
-        const std::unique_ptr<capiocl::engine::Engine> reloaded(capiocl::parser::Parser::parse(
-            capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", name}})));
+        const std::unique_ptr<capiocl::engine::Engine> reloaded(
+            capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(
+                {{"capiocl.config_path", std::string(name)}})));
         EXPECT_TRUE(*reloaded == *engine);
         std::filesystem::remove(name);
     }
