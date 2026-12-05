@@ -1,0 +1,28 @@
+/* Tabs switching between the YAML and JSON forms of an example, see snippets.js */
+.snippet-tabs {
+    display: flex;
+    gap: 4px;
+}
+
+.snippet-tabs button {
+    padding: 3px 14px;
+    border: 1px solid var(--fragment-border-color);
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    background: transparent;
+    color: var(--page-foreground-color);
+    font: inherit;
+    font-size: 85%;
+    cursor: pointer;
+    opacity: 0.6;
+}
+
+.snippet-tabs button[aria-pressed="true"] {
+    background: var(--fragment-background-color);
+    font-weight: bold;
+    opacity: 1;
+}
+
+.snippet-group .fragment {
+    margin-top: 0;
+}
