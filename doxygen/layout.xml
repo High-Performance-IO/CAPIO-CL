@@ -6,7 +6,7 @@
         <tab type="mainpage" visible="yes" title="Home"/>
         <tab type="pages" visible="yes" title="Documentation" intro=""/>
         <tab type="topics" visible="yes" title="" intro=""/>
-        <tab visible="yes" type="user" title="API Reference">
+        <tab visible="yes" type="usergroup" title="API Reference" url="annotated.html">
             <tab type="modules" visible="yes" title="" intro="">
                 <tab type="modulelist" visible="yes" title="" intro=""/>
                 <tab type="modulemembers" visible="yes" title="" intro=""/>

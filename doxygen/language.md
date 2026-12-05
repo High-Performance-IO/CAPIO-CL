@@ -1,0 +1,37 @@
+# The CAPIO-CL language {#md_language}
+
+A CAPIO-CL document describes one workflow. Three versions of the language are supported:
+
+| Version | Formats    | Organised around            | Reference                          |
+|---------|------------|-----------------------------|------------------------------------|
+| 2.0     | YAML, JSON | Files and their rules       | @subpage md_syntax__v2             |
+| 1.1     | YAML, JSON | Applications and their I/O  | @subpage md_syntax__v1__1          |
+| 1.0     | YAML, JSON | Applications and their I/O  | @subpage md_syntax__v1             |
+
+Use version 2.0 for new documents. The parser reads the `version` field to choose the version,
+and treats a document without it as 1.0.
+
+## File formats
+
+The format is chosen by the file extension: `.yaml` and `.yml` are read as YAML, `.json` as
+JSON. For other extensions, a document starting with `{` or `/` is read as JSON, otherwise as
+YAML. Unquoted YAML scalars are typed according to the YAML 1.2 core schema.
+
+## Migrating from 1.x to 2.0
+
+| In 1.x                                  | In 2.0                                           |
+|-----------------------------------------|--------------------------------------------------|
+| `IO_Graph[].output_stream`              | `producers` of a rule                            |
+| `IO_Graph[].input_stream`               | `consumers` of a rule                            |
+| `streaming[].name`, `streaming[].dirname` | the key of a `graph` item, with `type`         |
+| `streaming[].committed`                 | `streaming.commit`                               |
+| `on_n_files`                            | `n_files`                                        |
+| `permanent` list                        | `storage.permanent`                              |
+| `exclude` list                          | `exclude: true`                                  |
+| `storage.memory`, `storage.fs` lists    | `storage.media`                                  |
+| `aliases` list of `group_name`, `files` | `aliases` mapping of name to paths               |
+| `configuration: file.toml` (1.1)        | `configuration` block with the same parameters   |
+
+A document can also be converted with the library: parse it, then write it with
+`Serializer::dump`, which produces 2.0 by default. Comments and the TOML file named by a 1.1
+document are not carried over.
