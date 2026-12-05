@@ -26,7 +26,7 @@ class ParserException final : public std::exception {
     [[nodiscard]] const char *what() const noexcept override { return message.c_str(); }
 };
 
-/// @brief Contains the code to parse a JSON based CAPIO-CL configuration file
+/// @brief Contains the code to parse a JSON or YAML based CAPIO-CL configuration file
 class Parser final {
 
     /// @brief Available parsers for CAPIO-CL
@@ -60,6 +60,21 @@ class Parser final {
                                           const std::filesystem::path &resolve_prefix,
                                           bool store_only_in_memory,
                                           const configuration::CapioClConfiguration *config);
+
+        /**
+         * Parser for the V2 Specification of the CAPIO-CL language
+         * @param source Path of CAPIO-CL configuration file
+         * @param resolve_prefix Prefix to prepend to path if found to be relative
+         * @param store_only_in_memory Flag to set to returned instance of Engine if required to
+         * store all files in memory
+         * @param config An externally provided configuration to be used within the
+         * CAPIO-CL engine instance that will be started up
+         * @return Parsed Engine.
+         */
+        static engine::Engine *parse_v2(const std::filesystem::path &source,
+                                        const std::filesystem::path &resolve_prefix,
+                                        bool store_only_in_memory,
+                                        const configuration::CapioClConfiguration *config);
     };
 
     /**

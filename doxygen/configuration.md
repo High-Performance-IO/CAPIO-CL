@@ -1,78 +1,133 @@
-# Runtime Configuration for **CAPIO-CL**
+# Runtime configuration {#md_configuration}
 
-CAPIO-CL supports **runtime configuration** through a user-provided **TOML** configuration file.  
-This allows you to customize various aspects of the library without recompiling it.
+The behaviour of the library at run time is set by a TOML file, loaded into a
+capiocl::configuration::CapioClConfiguration. It is distinct from the CAPIO-CL document: the TOML
+file selects the document, the monitor backends, the metadata storage and the dynamic API.
 
-A configuration file can be loaded into a running CAPIO-CL instance by calling:
+CAPIO-CL 2.0 documents can carry these parameters themselves, in their
+[configuration block](syntax_v2.md). Parameters provided by the program override it.
 
-    capiocl::Engine engine;
-    engine.load("path/to/config.toml");
+## Loading a configuration
 
-If no configuration file is provided, CAPIO-CL falls back to its built-in defaults.
+```cpp
+capiocl::configuration::CapioClConfiguration config;
+config.load("runtime.toml");
+std::unique_ptr<capiocl::engine::Engine> engine(capiocl::parser::Parser::parse(config));
+```
 
----
+```python
+import py_capio_cl
 
-## TOML Configuration Structure
+config = py_capio_cl.CapioClConfiguration()
+config.load("runtime.toml")
+engine = py_capio_cl.Parser.parse(config)
+```
 
-All CAPIO-CL options use the top-level `capiocl` table, so unrelated application settings can coexist in the same file.
+A configuration can also be built from a map of flattened keys to strings, such as
+`{"capiocl.monitor.filesystem.enabled": "true"}`. An engine that already exists loads a file with
+`Engine::loadConfiguration`.
 
-Available configuration parameters:
+## Complete example
 
-| Key                           | Type    | Default         | Description                                                                                                                        |
-|-------------------------------|---------|-----------------|------------------------------------------------------------------------------------------------------------------------------------|
-| `capiocl.monitor.filesystem.enabled`  | boolean | `false`         | Enable FileSystem commit monitor                                                                                                   |
-| `capiocl.monitor.mcast.enabled`       | boolean | `false`         | Enable Multicast commit monitor                                                                                                    |
-| `capiocl.monitor.mcast.commit.ip`     | string  | `224.224.224.1` | Multicast IP address used for commit messages                                                                                      |
-| `capiocl.monitor.mcast.commit.port`   | integer | `12345`         | UDP port for commit messages                                                                                                       |
-| `capiocl.monitor.mcast.delay_ms`      | integer | `300`           | Artificial delay (in milliseconds) inserted before sending multicast messages. Useful for debugging or simulating slower networks. |
-| `capiocl.monitor.mcast.homenode.ip`   | string  | `224.224.224.2` | IP address of the home node for monitoring operations                                                                              |
-| `capiocl.monitor.mcast.homenode.port` | integer | `12345`         | Port associated with the home node monitoring endpoint                                                                             |
+```toml
+[capiocl]
+workflow_name = "my-workflow"
+config_path = "workflow.yaml"
+resolve_path = "/data/run-42"
+store_all_in_memory = false
 
----
+[capiocl.dynamic_api]
+enabled = false
+ip = "224.224.224.3"
+port = 11223
 
-## Example configuration file
+[capiocl.monitor.filesystem]
+enabled = true
+metadata_dir = "/shared/trusted/run-42"
 
-Below is a complete example of a `config.toml` file:
+[capiocl.monitor.mcast]
+enabled = false
+delay_ms = 300
 
-    # Example CAPIO-CL TOML configuration
+[capiocl.monitor.mcast.commit]
+ip = "224.224.224.1"
+port = 12345
 
-    [capiocl.monitor.filesystem]
-    enabled = true
+[capiocl.monitor.mcast.homenode]
+ip = "224.224.224.2"
+port = 12345
+```
 
-    [capiocl.monitor.mcast]
-    enabled = true
+Booleans must be unquoted `true` or `false`, and ports and delays must be integers. All options
+live under the `capiocl` table: other tables may share the file and are ignored, as are unknown
+keys.
 
-    # Multicast settings for commit messages
-    commit.ip   = "224.224.224.1"
-    commit.port = 12345
+## Options
 
-    # Delay (in milliseconds)
-    delay_ms = 300
+### General
 
-    # Home node information
-    homenode.ip   = "224.224.224.2"
-    homenode.port = 12345
+| Key                           | Type    | Default                        | Description                                            |
+|-------------------------------|---------|--------------------------------|--------------------------------------------------------|
+| `capiocl.workflow_name`       | string  | `name` of the document, or `CAPIO` | Overrides the workflow name                        |
+| `capiocl.config_path`         | path    | empty                          | Document to parse. If empty, the engine starts empty   |
+| `capiocl.resolve_path`        | path    | empty                          | Prefix of the relative paths of the document           |
+| `capiocl.store_all_in_memory` | boolean | `false`                        | Store every path in memory                             |
 
----
+### Dynamic API
 
-## How CAPIO-CL Uses These Settings
+| Key                           | Type    | Default         | Description                        |
+|-------------------------------|---------|-----------------|------------------------------------|
+| `capiocl.dynamic_api.enabled` | boolean | `false`         | Listen for rules sent at run time  |
+| `capiocl.dynamic_api.ip`      | string  | `224.224.224.3` | Multicast group                    |
+| `capiocl.dynamic_api.port`    | integer | `11223`         | UDP port                           |
 
-### `capiocl.monitor.mcast.commit.ip` and `capiocl.monitor.mcast.commit.port`
+### Monitors
 
-These fields define where CAPIO-CL sends **commit broadcast messages**.  
-Commit messages are used for consistency coordination across distributed nodes.
+| Key                                       | Type    | Default         | Description                                    |
+|-------------------------------------------|---------|-----------------|------------------------------------------------|
+| `capiocl.monitor.filesystem.enabled`      | boolean | `false`         | Commit and home node tokens on the file system |
+| `capiocl.monitor.filesystem.metadata_dir` | path    | empty           | Directory of the persistent close counters     |
+| `capiocl.monitor.filesystem.root`         | path    | empty           | Real directory of the virtual `/`              |
+| `capiocl.monitor.mcast.enabled`           | boolean | `false`         | Commit and home node propagation by multicast  |
+| `capiocl.monitor.mcast.delay_ms`          | integer | `300`           | Delay before multicast status operations       |
+| `capiocl.monitor.mcast.commit.ip`         | string  | `224.224.224.1` | Multicast group of the commit state            |
+| `capiocl.monitor.mcast.commit.port`       | integer | `12345`         | UDP port of the commit state                   |
+| `capiocl.monitor.mcast.homenode.ip`       | string  | `224.224.224.2` | Multicast group of the home node state         |
+| `capiocl.monitor.mcast.homenode.port`     | integer | `12345`         | UDP port of the home node state                |
 
-### `capiocl.monitor.mcast.delay_ms`
+@note The defaults above apply to a configuration you provide. The built-in configuration, used
+by `Engine()` and `CapioClConfiguration::loadDefaults`, enables both monitors. Set the two
+`enabled` keys explicitly in deployed files.
 
-A small configurable delay may help with:
+## Filesystem metadata
 
-- debugging message-ordering issues,
-- testing high-latency environments,
-- reproducing specific timing-related behavior.
+`capiocl.monitor.filesystem.metadata_dir` is required only when an `on_close` rule commits after
+more than one close. It must name a trusted directory, not writable by attackers and unique to
+the workflow run. CAPIO-CL creates and owns a `capiocl` subdirectory in it. Producers running in
+several processes or nodes must share it through a storage with coherent atomic exclusive file
+creation, rename and unlink.
 
-A value of `0` means no delay.
+## Virtual paths
 
-### `capiocl.monitor.mcast.homenode.ip` and `capiocl.monitor.mcast.homenode.port`
+When `capiocl.monitor.filesystem.root` is set, the paths given to the filesystem monitor are
+virtual: `/` is that directory, so the token of `/d/f` is `<root>/d/.f.commit`. Close counters
+stay keyed by the virtual path, so programs seeing one shared directory under different mount
+points share tokens and counters. The multicast monitor ignores this option. A program that
+learns the root only after creating its engine can start the monitor then, with
+`Engine::startFileSystemMonitor`.
 
-These define the **central monitoring endpoint** (the “home node”).  
-CAPIO-CL uses this endpoint to coordinate monitoring metadata and cluster-wide communication.
+## Dynamic API
+
+With `capiocl.dynamic_api.enabled`, the engine receives rules as UDP datagrams on the configured
+multicast group. Each datagram is a JSON object with three strings:
+
+| Field           | Content                                                        |
+|-----------------|----------------------------------------------------------------|
+| `workflow_name` | Datagrams for other workflows are ignored                      |
+| `path`          | Path or pattern the rule applies to                            |
+| `CapioClEntry`  | The rule, as produced by `CapioCLEntry::toJson`                |
+
+A rule for a known path is merged into its entry.
+
+@warning Datagrams are neither authenticated nor encrypted. Enable this API only on a trusted
+network.

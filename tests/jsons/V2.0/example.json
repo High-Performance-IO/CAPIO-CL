@@ -1,0 +1,157 @@
+{
+  "version": "2.0",
+  "name": "genomics_pipeline",
+  "configuration": {
+    "monitor": {
+      "filesystem": {
+        "enabled": true
+      },
+      "mcast": {
+        "enabled": false
+      }
+    }
+  },
+  "graph": [
+    {
+      "data/raw/reads.fastq": {
+        "type": "file",
+        "producers": [
+          "sequencer"
+        ],
+        "consumers": [
+          "aligner"
+        ],
+        "streaming": {
+          "commit": "on_close",
+          "mode": "no_update"
+        },
+        "storage": {
+          "media": "memory",
+          "permanent": true,
+          "crypto": "aes-256",
+          "home_node": "create"
+        }
+      }
+    },
+    {
+      "data/aligned/sample.bam": {
+        "type": "file",
+        "producers": [
+          "aligner"
+        ],
+        "consumers": [
+          "variant_caller",
+          "qc"
+        ],
+        "streaming": {
+          "commit": "on_close:4",
+          "mode": "update"
+        },
+        "storage": {
+          "media": "memory",
+          "permanent": false
+        }
+      }
+    },
+    {
+      "data/aligned/sample.bam.bai": {
+        "type": "file",
+        "producers": [
+          "aligner"
+        ],
+        "consumers": [
+          "variant_caller"
+        ],
+        "streaming": {
+          "commit": "on_file",
+          "file_deps": [
+            "data/aligned/sample.bam"
+          ],
+          "mode": "update"
+        },
+        "storage": {
+          "media": "fs",
+          "permanent": true
+        }
+      }
+    },
+    {
+      "data/variants/chr*.vcf": {
+        "type": "file",
+        "producers": [
+          "variant_caller"
+        ],
+        "consumers": [
+          "merger"
+        ],
+        "streaming": {
+          "commit": "on_termination",
+          "mode": "update"
+        },
+        "storage": {
+          "media": "memory",
+          "permanent": true,
+          "crypto": false,
+          "home_node": "node01"
+        }
+      }
+    },
+    {
+      "data/qc_reports": {
+        "type": "dir",
+        "producers": [
+          "qc"
+        ],
+        "consumers": [
+          "report_builder"
+        ],
+        "streaming": {
+          "commit": "n_files",
+          "n_files": 10,
+          "mode": "no_update"
+        },
+        "storage": {
+          "media": "memory",
+          "permanent": true,
+          "crypto": "aes-256"
+        }
+      }
+    },
+    {
+      "results/final": {
+        "type": "dir",
+        "producers": [
+          "merger",
+          "report_builder"
+        ],
+        "consumers": [
+          "archiver",
+          "dashboard"
+        ],
+        "streaming": {
+          "commit": "on_termination",
+          "mode": "update"
+        },
+        "storage": {
+          "media": "fs",
+          "permanent": true
+        }
+      }
+    },
+    {
+      "*.log": {
+        "exclude": true
+      }
+    },
+    {
+      "tmp/*": {
+        "exclude": true
+      }
+    },
+    {
+      "data/raw/*.tmp": {
+        "exclude": true
+      }
+    }
+  ]
+}

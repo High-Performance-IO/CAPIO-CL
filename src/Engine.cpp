@@ -253,6 +253,81 @@ void capiocl::engine::Engine::_newFile(const std::filesystem::path &path) const 
     }
 }
 
+void capiocl::engine::Engine::_setEntry(const std::filesystem::path &path,
+                                        const CapioCLEntry &entry) const {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return;
+    }
+    std::lock_guard lg(_shared_mutex);
+    if (const auto [itm, inserted] = _capio_cl_entries.insert_or_assign(path, entry); inserted) {
+        _addToGlobIndex(path.string());
+        compute_directory_entry_count(path);
+    }
+    LOG("set entry path=%s", path.string().c_str());
+}
+
+void capiocl::engine::Engine::setHomeNodePolicy(const std::filesystem::path &path,
+                                                const std::string &policy) {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return;
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    _capio_cl_entries.at(path).home_node = policy;
+}
+
+std::string capiocl::engine::Engine::getHomeNodePolicy(const std::filesystem::path &path) const {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return {};
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    return _capio_cl_entries.at(path).home_node;
+}
+
+void capiocl::engine::Engine::setCryptoConfig(const std::filesystem::path &path,
+                                              const CryptoConfig &crypto) {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return;
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    _capio_cl_entries.at(path).crypto = crypto;
+}
+
+capiocl::engine::CryptoConfig
+capiocl::engine::Engine::getCryptoConfig(const std::filesystem::path &path) const {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return {};
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    return _capio_cl_entries.at(path).crypto;
+}
+
+void capiocl::engine::Engine::setAlias(const std::string &name,
+                                       const std::vector<std::filesystem::path> &paths) {
+    START_LOG(calf_current_tid(), "call()");
+    if (name.empty() || paths.empty()) {
+        throw std::invalid_argument("An alias requires a name and at least one path");
+    }
+    std::lock_guard lg(_shared_mutex);
+    _aliases[name] = paths;
+    LOG("set alias name=%s paths=%zu", name.c_str(), paths.size());
+}
+
+std::map<std::string, std::vector<std::filesystem::path>>
+capiocl::engine::Engine::getAliases() const {
+    START_LOG(calf_current_tid(), "call()");
+    shared_lock_guard slg(_shared_mutex);
+    return _aliases;
+}
+
 bool capiocl::engine::Engine::_isGlobPattern(const std::string &path) {
     return path.find_first_of("*?[") != std::string::npos;
 }
@@ -812,7 +887,7 @@ bool capiocl::engine::Engine::isFile(const std::filesystem::path &path) const {
         std::lock_guard lg(_shared_mutex);
         this->_newFile(path);
     }
-    return isPermanent(path);
+    return isFile(path);
 }
 
 bool capiocl::engine::Engine::isDirectory(const std::filesystem::path &path) const {
@@ -855,14 +930,10 @@ void capiocl::engine::Engine::setDirectoryFileCount(const std::filesystem::path 
         return;
     }
 
-    const auto paths = getPaths();
-    for (const auto &file_paths : paths) {
-        this->setDirectory(file_paths);
-    }
-
     {
         std::lock_guard lg(_shared_mutex);
         if (const auto itm = _capio_cl_entries.find(path); itm != _capio_cl_entries.end()) {
+            itm->second.is_file                       = false;
             itm->second.directory_children_count      = num;
             itm->second.enable_directory_count_update = false;
             LOG("fixed directory count path=%s count=%ld automatic_updates=disabled",
@@ -1288,6 +1359,13 @@ capiocl::engine::CapioCLEntry capiocl::engine::CapioCLEntry::fromJson(const std:
     entry.permanent       = j.get_value_or<bool>("permanent", entry.permanent);
     entry.excluded        = j.get_value_or<bool>("excluded", entry.excluded);
     entry.is_file         = j.get_value_or<bool>("is_file", entry.is_file);
+    entry.home_node       = j.get_value_or<std::string>("home_node", entry.home_node);
+    if (j.contains("crypto")) {
+        const auto &crypto = j["crypto"];
+        entry.crypto       = CryptoConfig(crypto.get_value_or<std::string>("algorithm", ""),
+                                          crypto.get_value_or<long>("block_size", 0),
+                                          crypto.get_value_or<std::string>("key", ""));
+    }
 
     LOG("decoded entry producers=%zu consumers=%zu dependencies=%zu commit_rule=%s fire_rule=%s",
         entry.producers.size(), entry.consumers.size(), entry.file_dependencies.size(),
@@ -1316,6 +1394,16 @@ std::string capiocl::engine::CapioCLEntry::toJson() const {
     j["permanent"]                     = permanent;
     j["excluded"]                      = excluded;
     j["is_file"]                       = is_file;
+    if (!home_node.empty()) {
+        j["home_node"] = home_node;
+    }
+    if (crypto.isEnabled()) {
+        jsoncons::json settings;
+        settings["algorithm"]  = crypto.getRawAlgorithm();
+        settings["block_size"] = crypto.getBlockSize();
+        settings["key"]        = crypto.getRawKey();
+        j["crypto"]            = settings;
+    }
 
     return j.to_string();
 }
@@ -1343,6 +1431,12 @@ capiocl::engine::CapioCLEntry &capiocl::engine::CapioCLEntry::operator+=(const C
 
     this->commit_rule = rhs.commit_rule;
     this->fire_rule   = rhs.fire_rule;
+    if (!rhs.home_node.empty()) {
+        this->home_node = rhs.home_node;
+    }
+    if (rhs.crypto.isEnabled()) {
+        this->crypto = rhs.crypto;
+    }
 
     return *this;
 }
@@ -1362,7 +1456,8 @@ bool capiocl::engine::CapioCLEntry::operator==(const CapioCLEntry &other) {
         this->commit_on_close_count != other.commit_on_close_count ||
         this->directory_children_count != other.directory_children_count ||
         this->store_in_memory != other.store_in_memory ||
-        this->enable_directory_count_update != other.enable_directory_count_update) {
+        this->enable_directory_count_update != other.enable_directory_count_update ||
+        this->home_node != other.home_node || this->crypto != other.crypto) {
         return false;
     }
 

@@ -71,6 +71,8 @@ struct CAPIO_CL_VERSION final {
     static constexpr char V1[]   = "1.0";
     /// @brief Release 1.1 of CAPIO-CL
     static constexpr char V1_1[] = "1.1";
+    /// @brief Release 2.0 of CAPIO-CL
+    static constexpr char V2[]   = "2.0";
 };
 
 namespace serializer {
@@ -87,12 +89,18 @@ namespace engine {
 class Engine;
 }
 
+namespace parser {
+class Parser;
+}
+
+/// @brief Namespace containing the CAPIO-CL runtime configuration
 namespace configuration {
 class CapioClConfiguration;
 class CapioClConfigurationException;
 struct defaults;
 } // namespace configuration
 
+/// @brief Namespace containing the CAPIO-CL dynamic configuration API
 namespace api {
 class CapioClApiServer;
 }

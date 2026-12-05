@@ -1,0 +1,201 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CAPIO-CL Configuration Schema v2.0",
+  "type": "object",
+  "definitions": {
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "ip": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" }
+      },
+      "additionalProperties": false
+    },
+    "configuration": {
+      "type": "object",
+      "description": "Runtime parameters: the capiocl table of a TOML configuration file.",
+      "properties": {
+        "resolve_path": { "type": "string" },
+        "store_all_in_memory": { "type": "boolean" },
+        "dynamic_api": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "ip": { "type": "string", "minLength": 1 },
+            "port": { "$ref": "#/definitions/port" }
+          },
+          "additionalProperties": false
+        },
+        "monitor": {
+          "type": "object",
+          "properties": {
+            "filesystem": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "metadata_dir": { "type": "string" },
+                "root": { "type": "string" }
+              },
+              "additionalProperties": false
+            },
+            "mcast": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "delay_ms": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+                "commit": { "$ref": "#/definitions/endpoint" },
+                "homenode": { "$ref": "#/definitions/endpoint" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "crypto": {
+      "description": "Encryption of the entry: false, an algorithm name, or a full specification.",
+      "oneOf": [
+        { "const": false },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "algorithm": { "type": "string", "minLength": 1 },
+            "block_size": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Size in bytes of the encrypted blocks."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Secret key. Use ${NAME} to read it from the environment at run time."
+            }
+          },
+          "required": ["algorithm", "block_size"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "streaming": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(on_close(:[1-9][0-9]{0,8})?|on_file|on_termination|n_files)$"
+        },
+        "n_files": { "type": "integer", "minimum": 0 },
+        "file_deps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "mode": { "type": "string", "enum": ["update", "no_update"] }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": { "commit": { "const": "on_file" } },
+            "required": ["commit"]
+          },
+          "then": { "required": ["file_deps"] }
+        },
+        {
+          "if": {
+            "properties": { "commit": { "const": "n_files" } },
+            "required": ["commit"]
+          },
+          "then": { "required": ["n_files"] }
+        }
+      ]
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "media": { "type": "string", "enum": ["memory", "fs"] },
+        "permanent": { "type": "boolean" },
+        "crypto": { "$ref": "#/definitions/crypto" },
+        "home_node": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Either create, or the name of the node the entry is pinned to."
+        }
+      },
+      "additionalProperties": false
+    },
+    "rule": {
+      "type": "object",
+      "properties": {
+        "exclude": { "type": "boolean" },
+        "type": { "type": "string", "enum": ["file", "dir"] },
+        "producers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "consumers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "streaming": { "$ref": "#/definitions/streaming" },
+        "storage": { "$ref": "#/definitions/storage" }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["type"] },
+        {
+          "properties": { "exclude": { "const": true } },
+          "required": ["exclude"]
+        }
+      ],
+      "if": {
+        "properties": { "type": { "const": "file" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "streaming": {
+            "properties": { "commit": { "not": { "const": "n_files" } } },
+            "not": { "required": ["n_files"] }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": {
+      "enum": ["2.0", 2.0],
+      "description": "Version of the CAPIO-CL configuration file"
+    },
+    "configuration": { "$ref": "#/definitions/configuration" },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifies the application workflow."
+    },
+    "aliases": {
+      "type": "object",
+      "description": "Named groups of paths, which graph keys and file_deps may reference by name.",
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "type": "string", "minLength": 1 }
+      }
+    },
+    "graph": {
+      "type": "array",
+      "description": "List of single key objects, each mapping a path, glob pattern or alias to its rule.",
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "additionalProperties": { "$ref": "#/definitions/rule" }
+      }
+    }
+  },
+  "required": ["version", "name", "graph"],
+  "additionalProperties": false
+}

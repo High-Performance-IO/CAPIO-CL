@@ -6,7 +6,7 @@
 #define SERIALIZE_DESERIALIZE_SUITE_NAME TestSerializeAndDeserialize
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
         const std::filesystem::path path("./config.json");
         const std::string workflow_name = "demo";
         const std::string file_1_name = "file1.txt", file_2_name = "file2.txt",
@@ -60,7 +60,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1) {
 }
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1NcloseNfiles) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
 
         const std::filesystem::path path("./config.json");
         const std::string workflow_name = "demo";
@@ -88,7 +88,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1NcloseNfiles) 
 }
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1FileDeps) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
         const std::filesystem::path path("./config.json");
         const std::string workflow_name = "demo";
         const std::string file_1_name = "file1.txt", file_2_name = "file2.txt",
@@ -123,7 +123,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeParseCAPIOCLV1FileDeps) {
 }
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeCommitOnCloseCountNoCommitRule) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
         const std::filesystem::path path("./config.json");
         const std::string workflow_name = "demo";
         const std::string file_1_name   = "file1.txt";
@@ -153,7 +153,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testSerializeCommitOnCloseCountNoCommitRu
 }
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPrefix) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
         const std::filesystem::path config_path("./compressed-config.json");
         const std::vector<std::string> regular = {"/data/one", "/data/two"};
         const std::vector<std::string> special = {"/data/special/one", "/data/special/two"};
@@ -177,7 +177,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPre
         }
 
         capiocl::serializer::Serializer::dump(engine, config_path, true, _cl_version);
-        auto compressed = parseConfiguration(config_path);
+        auto compressed  = parseConfiguration(config_path);
         const auto paths = compressed->getPaths();
 
         EXPECT_EQ(paths.size(), 2);
@@ -192,8 +192,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPre
         EXPECT_TRUE(compressed->isProducer(regular.front(), "producer"));
         EXPECT_TRUE(compressed->isConsumer(regular.front(), "consumer"));
 
-        EXPECT_EQ(compressed->getCommitRule(special.front()),
-                  capiocl::commitRules::ON_TERMINATION);
+        EXPECT_EQ(compressed->getCommitRule(special.front()), capiocl::commitRules::ON_TERMINATION);
         EXPECT_EQ(compressed->getFireRule(special.front()), capiocl::fireRules::UPDATE);
         EXPECT_FALSE(compressed->isStoredInMemory(special.front()));
         EXPECT_FALSE(compressed->isPermanent(special.front()));
@@ -205,7 +204,7 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationUsesLongestPre
 }
 
 TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationGroupsThousandsOfFiles) {
-    for (const auto &_cl_version : CAPIO_CL_AVAIL_VERSIONS) {
+    for (const auto &_cl_version : CAPIO_CL_SERIALIZABLE_VERSIONS) {
         const std::filesystem::path config_path("./large-compressed-config.json");
         std::string producer = "producer";
         capiocl::engine::Engine engine;
@@ -224,7 +223,14 @@ TEST(SERIALIZE_DESERIALIZE_SUITE_NAME, testCompressedSerializationGroupsThousand
         capiocl::serializer::Serializer::dump(engine, config_path, true, _cl_version);
         std::ifstream config(config_path);
         const auto doc = jsoncons::json::parse(config);
-        const auto paths = doc["IO_Graph"][0]["output_stream"].as<std::vector<std::string>>();
+        std::vector<std::string> paths;
+        if (_cl_version == capiocl::CAPIO_CL_VERSION::V2) {
+            for (const auto &item : doc["graph"].array_range()) {
+                paths.emplace_back(item.object_range().begin()->key());
+            }
+        } else {
+            paths = doc["IO_Graph"][0]["output_stream"].as<std::vector<std::string>>();
+        }
 
         EXPECT_EQ(paths.size(), 2);
         EXPECT_NE(std::find(paths.begin(), paths.end(), "/data/regular/*"), paths.end());

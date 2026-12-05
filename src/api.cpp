@@ -107,6 +107,10 @@ void server(const std::string &address, const int port, capiocl::engine::Engine 
                 continue;
             }
 
+        } catch (const std::invalid_argument &e) {
+            LOG("rejected invalid API rule error=%s", e.what());
+            CALF_PRINT_COLOR(CALF_CLI_LEVEL_ERROR, "APIServer: Received invalid rule: %s",
+                             e.what());
         } catch (const jsoncons::json_exception &e) {
             LOG("rejected invalid API JSON error=%s", e.what());
             CALF_PRINT_COLOR(CALF_CLI_LEVEL_ERROR, "APIServer: Received invalid json: %s",
