@@ -60,7 +60,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     auto engine = std::unique_ptr<engine::Engine>(
         config == nullptr && !has_file ? new engine::Engine(true) : new engine::Engine(runtime));
 
-    std::string prefix = resolve_prefix.string();
+    std::string prefix      = resolve_prefix.string();
     std::string memory_only = store_only_in_memory ? "true" : "false";
     runtime.getParameter("capiocl.resolve_path", &prefix, prefix);
     runtime.getParameter("capiocl.store_all_in_memory", &memory_only, memory_only);

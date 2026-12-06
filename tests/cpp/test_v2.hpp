@@ -250,12 +250,11 @@ TEST(V2_SUITE_NAME, testConfigurationFile) {
     EXPECT_TRUE(engine->isStoredInMemory("run/a"));
 
     // parameters provided by the caller win over those of the file
-    const std::unique_ptr<capiocl::engine::Engine> overridden(
-        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(
-            {{"capiocl.config_path", path.string()},
-             {"capiocl.resolve_path", "other"},
-             {"capiocl.store_all_in_memory", "false"},
-             {"capiocl.workflow_name", "from_caller"}})));
+    const std::unique_ptr<capiocl::engine::Engine> overridden(capiocl::parser::Parser::parse(
+        capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()},
+                                                      {"capiocl.resolve_path", "other"},
+                                                      {"capiocl.store_all_in_memory", "false"},
+                                                      {"capiocl.workflow_name", "from_caller"}})));
     EXPECT_EQ(overridden->getWorkflowName(), "from_caller");
     EXPECT_TRUE(overridden->contains("other/a"));
     EXPECT_FALSE(overridden->isStoredInMemory("other/a"));
