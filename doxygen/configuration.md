@@ -4,8 +4,8 @@ The behaviour of the library at run time is set by a TOML file, loaded into a
 capiocl::configuration::CapioClConfiguration. It is distinct from the CAPIO-CL document: the TOML
 file selects the document, the monitor backends, the metadata storage and the dynamic API.
 
-CAPIO-CL 2.0 documents can carry these parameters themselves, in their
-[configuration block](syntax_v2.md). Parameters provided by the program override it.
+A CAPIO-CL document names its TOML file with the `configuration` key (see [2.0](syntax_v2.md)).
+Parameters provided by the program override it.
 
 ## Loading a configuration
 

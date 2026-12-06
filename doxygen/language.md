@@ -32,8 +32,8 @@ written as JSON.
 | `exclude` list                          | `exclude: true`                                  |
 | `storage.memory`, `storage.fs` lists    | `storage.media`                                  |
 | `aliases` list of `group_name`, `files` | `aliases` mapping of name to paths               |
-| `configuration: file.toml` (1.1)        | `configuration` block with the same parameters   |
+| `configuration: file.toml` (1.1)        | `configuration: file.toml`, unchanged            |
 
 A document can also be converted with the library: parse it, then write it with
-`Serializer::dump`, which produces 2.0 by default. Comments and the TOML file named by a 1.1
-document are not carried over.
+`Serializer::dump`, which produces 2.0 by default. Comments and the `configuration` key of a 1.1
+document are not carried over: add it again by hand.

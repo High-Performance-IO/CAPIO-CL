@@ -160,22 +160,16 @@ This assumes that all build dependencies not fetched by cmake are available.
 
 ## Runtime TOML Configuration
 
-CAPIO-CL 2.0 documents can include these parameters in an optional `configuration` block, which mirrors the
-`capiocl` table, without `workflow_name` and `config_path`:
+A document of any version can name its TOML file with the `configuration` key, for 2.0 too:
 
 ```yaml
-configuration:
-  monitor:
-    filesystem:
-      enabled: true
-    mcast:
-      enabled: false
-      delay_ms: 300
+configuration: runtime.toml
 ```
 
-Parameters provided by the program override those of the document. 2.0 documents need no TOML file.
+Without it, the default parameters are used. If the program provides its own `CapioClConfiguration`, the
+key is ignored.
 
-For documents of version 1.0 and 1.1, runtime behavior is configured with a TOML file loaded into `CapioClConfiguration`. This is separate from the
+Runtime behavior is configured with a TOML file loaded into `CapioClConfiguration`. This is separate from the
 coordination-language document: the TOML file selects the document, monitor backends, metadata storage, and dynamic
 API settings.
 
