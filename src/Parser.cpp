@@ -71,7 +71,7 @@ std::vector<std::string> capiocl::parser::Parser::getVersions() {
     return versions;
 }
 
-std::string capiocl::parser::Parser::getDocumentVersion(const std::filesystem::path &source) {
+std::string capiocl::parser::Parser::getDeclaredVersion(const std::filesystem::path &source) {
     START_LOG(calf_current_tid(), "call()");
     jsoncons::json doc;
     try {
@@ -141,7 +141,7 @@ capiocl::parser::Parser::parse(const configuration::CapioClConfiguration &config
         return engine;
     }
 
-    const std::string capio_cl_release = getDocumentVersion(source);
+    const std::string capio_cl_release = getDeclaredVersion(source);
 
     UPDATE_CALF_WORKFLOW_NAME("");
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing CAPIO-CL config file for version:  %s",

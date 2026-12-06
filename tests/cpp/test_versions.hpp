@@ -31,9 +31,9 @@ TEST(VERSIONS_SUITE_NAME, testEveryVersionHasADocument) {
 
 TEST(VERSIONS_SUITE_NAME, testDocumentVersion) {
     for (const auto &[version, path] : versions_test::DOCUMENTS) {
-        EXPECT_EQ(capiocl::parser::Parser::getDocumentVersion(path), version);
+        EXPECT_EQ(capiocl::parser::Parser::getDeclaredVersion(path), version);
     }
-    EXPECT_ANY_THROW(capiocl::parser::Parser::getDocumentVersion("/tmp/capio_cl_no_such_file"));
+    EXPECT_ANY_THROW(capiocl::parser::Parser::getDeclaredVersion("/tmp/capio_cl_no_such_file"));
 }
 
 TEST(VERSIONS_SUITE_NAME, testValidate) {

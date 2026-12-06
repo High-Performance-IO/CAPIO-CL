@@ -19,7 +19,7 @@ constexpr char GREEN[] = "\033[0;32m", RED[] = "\033[0;31m", RESET[] = "\033[0m"
 int validate(const std::filesystem::path &path) {
     std::string declared;
     try {
-        declared = capiocl::parser::Parser::getDocumentVersion(path);
+        declared = capiocl::parser::Parser::getDeclaredVersion(path);
     } catch (const std::exception &e) {
         std::cerr << RED << "Cannot read " << path.string() << ": " << e.what() << RESET
                   << std::endl;
@@ -48,7 +48,7 @@ int upgrade(const std::filesystem::path &path, std::filesystem::path output) {
 
     std::string version;
     try {
-        version = capiocl::parser::Parser::getDocumentVersion(path);
+        version = capiocl::parser::Parser::getDeclaredVersion(path);
     } catch (const std::exception &e) {
         std::cerr << RED << "Cannot read " << path.string() << ": " << e.what() << RESET
                   << std::endl;

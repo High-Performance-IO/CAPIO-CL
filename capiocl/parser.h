@@ -121,7 +121,7 @@ class Parser final {
      * @param source CAPIO-CL document, in JSON or YAML
      * @throws ParserException if the file cannot be opened or decoded
      */
-    static std::string getDocumentVersion(const std::filesystem::path &source);
+    static std::string getDeclaredVersion(const std::filesystem::path &source);
 
     /**
      * @brief Check a document against the schema of a version of the language
