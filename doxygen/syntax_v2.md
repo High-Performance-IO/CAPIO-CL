@@ -40,6 +40,8 @@ configuration: runtime.toml
 - Without it, the default runtime parameters are used.
 - Parameters given by the program calling `Parser::parse`, as keys and values in its
   `CapioClConfiguration`, override those of the file.
+- The `name` of the document wins over a `workflow_name` of the file. Only the program
+  calling `Parser::parse` overrides it.
 - A file which cannot be read is an error.
 - The serializer does not write the key, as it does not for 1.1.
 
