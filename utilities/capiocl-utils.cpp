@@ -11,6 +11,10 @@
 #include "capiocl/parser.h"
 #include "capiocl/serializer.h"
 
+#ifdef _INTERACTIVE_BUILDER
+#include "capio_cl_builder.h"
+#endif
+
 namespace {
 
 constexpr char GREEN[] = "\033[0;32m", RED[] = "\033[0;31m", RESET[] = "\033[0m";
@@ -115,6 +119,15 @@ int main(int argc, char **argv) {
             sub.Parse();
             status = upgrade(args::get(file), output ? args::get(output) : std::string());
         });
+
+#ifdef _INTERACTIVE_BUILDER
+    args::Command build_command(commands, "build",
+                                "Interactively build a CAPIO-CL configuration file",
+                                [&](args::Subparser &sub) {
+                                    sub.Parse();
+                                    capio_cl_builder();
+                                });
+#endif
 
     try {
         parser.ParseCLI(argc, argv);

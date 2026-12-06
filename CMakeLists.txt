@@ -34,6 +34,7 @@ option(BUILD_PYTHON_BINDINGS "Build python bindings for CAPIO-CL" OFF)
 option(ENABLE_COVERAGE "Enable code coverage collection" FALSE)
 option(ENABLE_COVERAGE_PIPELINE "Add dedicated target to execute and collect coverage" OFF)
 option(BUILD_UTILS "Build CAPIO-CL utility binaries" OFF)
+option(ADD_BUILDER "Add the ncurses based interactive builder to the utilities" ON)
 option(CAPIO_CL_INSTALL "Install CAPIO-CL library, headers, and CMake package files" ${_CAPIO_CL_IS_TOP_LEVEL})
 
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -259,6 +260,14 @@ endif ()
 #####################################
 
 if (BUILD_UTILS)
+    if (ADD_BUILDER)
+        find_package(Curses)
+
+        if (NOT CURSES_FOUND)
+            message(FATAL_ERROR "ncurses not found. If you do not need the interactive builder, add -DADD_BUILDER=FALSE to cmake")
+        endif ()
+    endif ()
+
     FetchContent_Declare(
             args
             GIT_REPOSITORY https://github.com/Taywee/args.git
@@ -271,6 +280,12 @@ if (BUILD_UTILS)
 
     add_executable(capiocl_utils utilities/capiocl-utils.cpp)
     set_target_properties(capiocl_utils PROPERTIES OUTPUT_NAME capiocl-utils)
+
+    if (ADD_BUILDER)
+        target_compile_definitions(capiocl_utils PRIVATE _INTERACTIVE_BUILDER)
+        target_include_directories(capiocl_utils PRIVATE ${CURSES_INCLUDE_DIR})
+        target_link_libraries(capiocl_utils PRIVATE ${CURSES_LIBRARIES})
+    endif ()
 
     target_include_directories(capiocl_utils PRIVATE ${args_SOURCE_DIR})
     target_link_libraries(capiocl_utils PRIVATE libcapio_cl)
