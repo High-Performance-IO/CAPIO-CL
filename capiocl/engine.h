@@ -96,9 +96,6 @@ class Engine final {
     ///@brief Configuration imported from CAPIO-CL config TOML file
     configuration::CapioClConfiguration configuration;
 
-    /// @brief JSON text of the configuration block of the parsed document, empty if it had none
-    std::string _document_configuration;
-
     /// @brief Configure the monitor backend from the currently loaded configuration
     void configureMonitorBackends();
 

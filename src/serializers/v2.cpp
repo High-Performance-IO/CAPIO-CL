@@ -166,14 +166,6 @@ void capiocl::serializer::Serializer::available_serializers::serialize_v2(
     jsoncons::ojson doc = jsoncons::ojson::object();
     doc["version"]      = CAPIO_CL_VERSION::V2;
     doc["name"]         = engine.getWorkflowName();
-    if (!engine._document_configuration.empty()) {
-        auto block = jsoncons::ojson::parse(engine._document_configuration);
-        // paths are written already resolved: a prefix would be applied to them twice
-        block.erase("resolve_path");
-        if (!block.empty()) {
-            doc["configuration"] = std::move(block);
-        }
-    }
     if (!aliases.empty()) {
         jsoncons::ojson block = jsoncons::ojson::object();
         for (const auto &[name, paths] : aliases) {

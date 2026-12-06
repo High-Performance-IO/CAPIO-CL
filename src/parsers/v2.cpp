@@ -31,19 +31,6 @@ std::vector<std::string> applications(const jsoncons::json &rule, const char *ke
     return names;
 }
 
-/// @brief Flatten the configuration block into the keys used by a TOML configuration file
-void flatten(const jsoncons::json &block, const std::string &prefix,
-             std::unordered_map<std::string, std::string> &keys) {
-    for (const auto &member : block.object_range()) {
-        const auto key = prefix + "." + std::string(member.key());
-        if (member.value().is_object()) {
-            flatten(member.value(), key, keys);
-        } else {
-            keys[key] = member.value().as<std::string>();
-        }
-    }
-}
-
 } // namespace
 
 capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
@@ -53,35 +40,30 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     START_LOG(calf_current_tid(), "call()");
 
     const auto doc = document::load(source);
-    if (doc.is_object() && doc.contains("configuration") && doc["configuration"].is_string()) {
-        throw ParserException("In CAPIO-CL 2.0 configuration is a block of runtime parameters, "
-                              "not the path of a TOML file");
-    }
     validate_json(doc, schema_v2);
 
-    // ---- runtime configuration ----
-    // The parameters of the document, overridden by those provided by the caller
-    configuration::CapioClConfiguration runtime;
-    const bool has_block = doc.contains("configuration");
-    if (has_block) {
-        flatten(doc["configuration"], "capiocl", runtime.config);
-    }
-    if (config != nullptr) {
-        for (const auto &[key, value] : config->config) {
-            runtime.config[key] = value;
+    auto engine = std::unique_ptr<engine::Engine>(
+        config == nullptr ? new engine::Engine(false) : new engine::Engine(*config));
+
+    // ---- runtime configuration: a TOML file, referenced by the document ----
+    if (config == nullptr) {
+        if (doc.contains("configuration")) {
+            const auto toml_config_path = doc["configuration"].as<std::string>();
+            CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
+                             toml_config_path.c_str());
+            engine->loadConfiguration(toml_config_path);
+        } else {
+            engine->useDefaultConfiguration();
         }
     }
 
-    auto engine = std::unique_ptr<engine::Engine>(
-        config == nullptr && !has_block ? new engine::Engine(true) : new engine::Engine(runtime));
-    if (has_block) {
-        engine->_document_configuration = doc["configuration"].to_string();
-    }
-
     std::string prefix, memory_only;
-    runtime.getParameter("capiocl.resolve_path", &prefix, resolve_prefix.string());
-    runtime.getParameter("capiocl.store_all_in_memory", &memory_only,
-                         store_only_in_memory ? "true" : "false");
+    prefix      = resolve_prefix.string();
+    memory_only = store_only_in_memory ? "true" : "false";
+    if (config != nullptr) {
+        config->getParameter("capiocl.resolve_path", &prefix, prefix);
+        config->getParameter("capiocl.store_all_in_memory", &memory_only, memory_only);
+    }
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();

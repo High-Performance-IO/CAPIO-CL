@@ -3,58 +3,6 @@
   "title": "CAPIO-CL Configuration Schema v2.0",
   "type": "object",
   "definitions": {
-    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-    "endpoint": {
-      "type": "object",
-      "properties": {
-        "ip": { "type": "string", "minLength": 1 },
-        "port": { "$ref": "#/definitions/port" }
-      },
-      "additionalProperties": false
-    },
-    "configuration": {
-      "type": "object",
-      "description": "Runtime parameters: the capiocl table of a TOML configuration file.",
-      "properties": {
-        "resolve_path": { "type": "string" },
-        "store_all_in_memory": { "type": "boolean" },
-        "dynamic_api": {
-          "type": "object",
-          "properties": {
-            "enabled": { "type": "boolean" },
-            "ip": { "type": "string", "minLength": 1 },
-            "port": { "$ref": "#/definitions/port" }
-          },
-          "additionalProperties": false
-        },
-        "monitor": {
-          "type": "object",
-          "properties": {
-            "filesystem": {
-              "type": "object",
-              "properties": {
-                "enabled": { "type": "boolean" },
-                "metadata_dir": { "type": "string" },
-                "root": { "type": "string" }
-              },
-              "additionalProperties": false
-            },
-            "mcast": {
-              "type": "object",
-              "properties": {
-                "enabled": { "type": "boolean" },
-                "delay_ms": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
-                "commit": { "$ref": "#/definitions/endpoint" },
-                "homenode": { "$ref": "#/definitions/endpoint" }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
-    },
     "streaming": {
       "type": "object",
       "properties": {
@@ -143,7 +91,11 @@
       "enum": ["2.0", 2.0],
       "description": "Version of the CAPIO-CL configuration file"
     },
-    "configuration": { "$ref": "#/definitions/configuration" },
+    "configuration": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path of the TOML file holding the runtime CAPIO-CL parameters"
+    },
     "name": {
       "type": "string",
       "minLength": 1,
