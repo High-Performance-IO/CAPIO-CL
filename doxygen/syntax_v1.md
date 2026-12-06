@@ -1,98 +1,106 @@
-# CAPIO-CL V1 Language Specification
+# CAPIO-CL 1.0 {#md_syntax__v1}
 
-This document describes the syntax and semantics of the **CAPIO-CL V1 configuration language**, expressed through a JSON-based configuration file.
-A valid CAPIO-CL file defines workflow structure, file dependencies, streaming semantics, storage behavior, and home-node mapping policies for distributed execution.
+A CAPIO-CL 1.0 document is a single object organised around the applications of a workflow. New
+documents should use [version 2.0](syntax_v2.md).
 
-## 1. JSON Syntax Overview
+## 1. Top level sections
 
-A CAPIO-CL V1 configuration file is a single JSON object composed of the following sections.
-Sections marked with `*` are mandatory.
+| Section              | Required | Purpose                                               |
+|----------------------|----------|-------------------------------------------------------|
+| `name`               | yes      | Identifies the workflow                               |
+| `IO_Graph`           | yes      | Data exchanged by each application                    |
+| `permanent`          | no       | Paths to keep when the workflow ends                  |
+| `exclude`            | no       | Paths CAPIO-CL must ignore                            |
+| `storage`            | no       | Paths stored in memory or on the file system          |
+| `aliases`            | no       | Accepted, but ignored by this library                 |
+| `home_node_policies` | no       | Accepted, but ignored by this library                 |
 
-Section | Required | Purpose
-------- | -------- | -------
-name* | Yes | Identifies the workflow
-aliases | No | Provides named groups of files/directories
-IO_Graph* | Yes | Describes data dependencies among modules
-permanent | No | Files to keep at the end of execution
-exclude | No | Files CAPIO-CL should ignore
-home_node_policy | No | Rules assigning files to CAPIO-CL servers
+@warning `aliases` and `home_node_policies` are validated but have no effect: a name of an alias
+used elsewhere in a 1.x document is read as a literal path. Aliases work in
+[version 2.0](syntax_v2.md).
 
-## 2. Workflow Name
+## 2. IO_Graph
 
-The workflow name is provided under the key `name`.
-This unique identifier allows distinguishing multiple workflows running on the same system.
+Each item of `IO_Graph` describes one application.
 
-### Example
+| Key             | Required | Description                             |
+|-----------------|----------|-----------------------------------------|
+| `name`          | yes      | Application name                        |
+| `input_stream`  | yes      | Paths it reads. May be empty            |
+| `output_stream` | yes      | Paths it writes. May be empty           |
+| `streaming`     | no       | Commit and firing rules of the paths    |
+
+### Streaming rules
+
+A streaming rule applies either to files, listed in `name`, or to directories, listed in
+`dirname`.
+
+| Key         | Default          | Description                                                        |
+|-------------|------------------|--------------------------------------------------------------------|
+| `committed` | `on_termination` | `on_termination`, `on_close`, `on_close:N`, `on_file`; directories also `on_n_files` |
+| `mode`      | `no_update`      | `update` or `no_update`                                            |
+| `file_deps` |                  | Paths to wait for. Required with `on_file`                         |
+| `n_files`   |                  | Number of files of a directory. Required with `on_n_files`         |
+
+A path without a streaming rule is committed on termination, with mode `update`. The meaning of
+the rules is described in [semantics](semantics.md).
+
+## 3. permanent and exclude
+
+Both are lists of paths or glob patterns:
+
+```yaml
+permanent: [output.dat]
+exclude: ["*.tmp", "*~"]
+```
 
 ```json
-{
-  "name": "my_workflow"
+"permanent": ["output.dat"],
+"exclude": ["*.tmp", "*~"]
+```
+
+## 4. storage
+
+```yaml
+storage:
+  memory: [file0.dat]
+  fs: [output.dat]
+```
+
+```json
+"storage": {
+  "memory": ["file0.dat"],
+  "fs": ["output.dat"]
 }
 ```
 
-## 3. Aliases
+@note Unlike the other sections, the paths of `storage` are not prefixed with
+`capiocl.resolve_path`.
 
-Aliases reduce verbosity by allowing groups of files or directories to be referenced by a single identifier.
-The `aliases` section is an array of objects, where each object contains:
+## 5. Complete example
 
-- `group_name`: alias identifier
-- `files`: an array of filename strings
+```yaml
+name: my_workflow
 
-### Example
+IO_Graph:
+  - name: writer
+    input_stream: []
+    output_stream: [file0.dat, file1.dat, file2.dat, dir]
+    streaming:
+      - { name: [file0.dat], committed: on_termination, mode: update }
+      - { name: [file1.dat], committed: "on_close:10", mode: no_update }
+      - { name: [file2.dat], committed: on_file, file_deps: [file0.dat] }
+      - { dirname: [dir], committed: on_n_files, n_files: 1000 }
+  - name: reader
+    input_stream: [file0.dat, file1.dat, file2.dat, dir]
+    output_stream: []
 
-```json
-{
-  "name": "my_workflow",
-  "aliases": [
-    {
-      "group_name": "group-even",
-      "files": ["file0.dat", "file2.dat", "file4.dat"]
-    },
-    {
-      "group_name": "group-odd",
-      "files": ["file1.dat", "file3.dat", "file5.dat"]
-    }
-  ]
-}
+permanent: [file0.dat]
+exclude: ["*.tmp"]
+storage:
+  memory: [file1.dat]
+  fs: [file0.dat]
 ```
-
-## 4. IO_Graph
-
-The `IO_Graph` describes how application modules exchange data.
-It is an array of objects, each representing one module.
-
-Key | Required | Description
---- | -------- | -----------
-name | Yes | Module name
-input_stream | No | Files/directories the module reads
-output_stream | No | Files/directories the module writes
-streaming | No | Commit and firing rules for produced data
-
-### 4.1 Streaming Rules
-
-Each entry in `streaming` may describe rules for **files** or **directories**.
-
-#### For files (`name`):
-
-- `name`: array of filenames
-- `committed`: commit rule
-    - `"on_close"` or `"on_close:N"`
-    - `"on_termination"`
-    - `"on_file:filename"`
-- `mode`: firing rule
-    - `"update"` (default)
-    - `"no_update"`
-
-#### For directories (`dirname`):
-
-- `dirname`: array of directory names
-- `committed`: directory commit rule
-    - `"on_n_files"` (requires field `"n_files": N`)
-    - `"on_termination"`
-    - `"on_file"` (requires `"files_deps": [...]`)
-- `mode`: same semantics as file rules
-
-### Example
 
 ```json
 {
@@ -100,123 +108,28 @@ Each entry in `streaming` may describe rules for **files** or **directories**.
   "IO_Graph": [
     {
       "name": "writer",
+      "input_stream": [],
       "output_stream": ["file0.dat", "file1.dat", "file2.dat", "dir"],
       "streaming": [
-        {
-          "name": ["file0.dat"],
-          "committed": "on_termination",
-          "mode": "update"
-        },
-        {
-          "name": ["file1.dat"],
-          "committed": "on_close",
-          "mode": "update"
-        },
-        {
-          "name": ["file2.dat"],
-          "committed": "on_close:10",
-          "mode": "no_update"
-        },
-        {
-          "dirname": ["dir"],
-          "committed": "on_n_files",
-          "n_files": 1000,
-          "mode": "no_update"
-        }
+        { "name": ["file0.dat"], "committed": "on_termination", "mode": "update" },
+        { "name": ["file1.dat"], "committed": "on_close:10", "mode": "no_update" },
+        { "name": ["file2.dat"], "committed": "on_file", "file_deps": ["file0.dat"] },
+        { "dirname": ["dir"], "committed": "on_n_files", "n_files": 1000 }
       ]
     },
     {
       "name": "reader",
-      "input_stream": ["file0.dat", "file1.dat", "file2.dat", "dir"]
+      "input_stream": ["file0.dat", "file1.dat", "file2.dat", "dir"],
+      "output_stream": []
     }
-  ]
-}
-```
-
-## 5. Exclude Section
-
-The `exclude` section identifies files that CAPIO-CL must ignore even if they appear inside `CAPIO-CL_DIR`.
-Values may include filenames, wildcard patterns, or alias names.
-
-### Example
-
-```json
-{
-  "name": "my_workflow",
-  "exclude": ["file1.dat", "group0", "*.tmp", "*~"]
-}
-```
-
-## 6. Permanent Section
-
-The `permanent` section specifies which files should persist on the filesystem after workflow completion.
-
-### Example
-
-```json
-{
-  "name": "my_workflow",
-  "permanent": ["output.dat", "group0"]
-}
-```
-
-At the end of the workflow, CAPIO-CL will store `output.dat` and all files belonging to alias `group0`.
-
-## 7. Home Node Policy
-
-The `home_node_policy` section defines where files and metadata are stored across CAPIO-CL servers.
-The following optional strategies may be defined:
-
-- `create` (default)
-- `manual`
-- `hashing`
-
-Important constraint: no file may appear in more than one policy group.
-
-### 7.1 Wildcard Ambiguities
-
-Wildcards introduce risk of conflicting rules.
-
-Example:
-
-```json
-{
-  "name": "my_workflow",
-  "IO_Graph": [
-    {
-      "name": "writer",
-      "output_stream": ["file1.txt", "file2.txt", "file1.dat", "file2.dat"],
-      "streaming": [
-        { "name": ["file*"], "committed": "on_close" },
-        { "name": ["*.dat"], "committed": "on_termination" }
-      ]
-    }
-  ]
-}
-```
-
-Files `file1.dat` and `file2.dat` match both rules, which leads to undefined behavior in the current version of CAPIO-CL.
-
-### 7.2 Avoiding Ambiguity with Aliases
-
-Proper use of aliases can help write a non-ambiguous and clean configuration file.
-
-```json
-{
-  "name": "my_workflow",
-  "aliases": [
-    { "group_name": "group-dat", "files": ["file1.dat", "file2.dat"] },
-    { "group_name": "group-txt", "files": ["file1.txt", "file2.txt"] }
   ],
-  "IO_Graph": [
-    {
-      "name": "writer",
-      "output_stream": ["group-dat", "group-txt"],
-      "streaming": [
-        { "name": ["group-txt"], "committed": "on_close" },
-        { "name": ["group-dat"], "committed": "on_termination" }
-      ]
-    }
-  ]
+  "permanent": ["file0.dat"],
+  "exclude": ["*.tmp"],
+  "storage": { "memory": ["file1.dat"], "fs": ["file0.dat"] }
 }
 ```
+
+## 6. Overlapping patterns
+
+When several glob patterns match a path, the longest one provides its rule. Avoid overlapping
+patterns with conflicting rules, such as `file*` and `*.dat`.
