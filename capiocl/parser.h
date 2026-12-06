@@ -1,5 +1,6 @@
 #ifndef CAPIO_CL_PARSER_H
 #define CAPIO_CL_PARSER_H
+#include <filesystem>
 #include <jsoncons/basic_json.hpp>
 #include <jsoncons_ext/jsonschema/jsonschema.hpp>
 
@@ -77,6 +78,20 @@ class Parser final {
                                         const configuration::CapioClConfiguration *config);
     };
 
+    /// @brief A version of the language: the schema of its documents and the function parsing them
+    struct Release {
+        const char *version;
+        const char *schema;
+        engine::Engine *(*parse)(const std::filesystem::path &, const std::filesystem::path &, bool,
+                                 const configuration::CapioClConfiguration *);
+    };
+
+    /**
+     * @brief The versions of the language known by the parser, from the oldest to the latest.
+     * This is the only place to extend to support a new version.
+     */
+    static const std::vector<Release> &releases();
+
     /**
      * Load a json Schema into memory from a byte encoded array castable to a const char[]
      * @param data Array of byte encoded json Schema
@@ -95,6 +110,29 @@ class Parser final {
                                          const std::filesystem::path &prefix);
 
   public:
+    /**
+     * @brief Get the versions of the CAPIO-CL language that can be parsed
+     * @return The versions, from the oldest to the latest
+     */
+    static std::vector<std::string> getVersions();
+
+    /**
+     * @brief Get the version a document declares. Documents which declare none are of version 1.0
+     * @param source CAPIO-CL document, in JSON or YAML
+     * @throws ParserException if the file cannot be opened or decoded
+     */
+    static std::string getDocumentVersion(const std::filesystem::path &source);
+
+    /**
+     * @brief Check a document against the schema of a version of the language
+     * @param source CAPIO-CL document, in JSON or YAML
+     * @param version Version to check the document against, one of getVersions()
+     * @param reason If not null, it is set to why the check failed
+     * @return true if the document is valid for @p version
+     */
+    static bool validate(const std::filesystem::path &source, const std::string &version,
+                         std::string *reason = nullptr);
+
     /** Build an engine using only CAPIO-CL runtime configuration parameters. */
     static engine::Engine *parse(const configuration::CapioClConfiguration &config);
 

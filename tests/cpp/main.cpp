@@ -42,3 +42,4 @@ capiocl::engine::Engine *parseConfiguration(const std::filesystem::path &source,
 #include "test_runtime_commit.hpp"
 #include "test_serialize_deserialize.hpp"
 #include "test_v2.hpp"
+#include "test_versions.hpp"
