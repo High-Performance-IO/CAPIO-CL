@@ -67,7 +67,10 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();
-    runtime.getParameter("capiocl.workflow_name", &workflow_name, workflow_name);
+    // the name of the document wins over the TOML file: only the caller overrides it
+    if (config != nullptr) {
+        config->getParameter("capiocl.workflow_name", &workflow_name, workflow_name);
+    }
     engine->setWorkflowName(workflow_name);
     UPDATE_CALF_WORKFLOW_NAME(workflow_name);
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing configuration for workflow: %s",

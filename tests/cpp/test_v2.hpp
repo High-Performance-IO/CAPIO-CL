@@ -241,10 +241,11 @@ TEST(V2_SUITE_NAME, testConfigurationFile) {
     v2_test::write(path, "version: \"2.0\"\nname: test\nconfiguration: " + toml.string() +
                              "\ngraph:\n  - a: {type: file}\n");
 
-    // the parameters come from the TOML file named by the document
+    // the parameters come from the TOML file named by the document, but the name of the
+    // document wins over the one of the file
     const std::unique_ptr<capiocl::engine::Engine> engine(capiocl::parser::Parser::parse(
         capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()}})));
-    EXPECT_EQ(engine->getWorkflowName(), "from_toml");
+    EXPECT_EQ(engine->getWorkflowName(), "test");
     EXPECT_TRUE(engine->contains("run/a"));
     EXPECT_TRUE(engine->isStoredInMemory("run/a"));
 

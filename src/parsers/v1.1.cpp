@@ -12,14 +12,30 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1_1(
 
     START_LOG(calf_current_tid(), "call()");
 
-    auto engine = config == nullptr ? new engine::Engine(false) : new engine::Engine(*config);
-
     // ---- Load document ----
     const jsoncons::json doc = document::load(source);
     validate_json(doc, schema_v1_1);
 
+    // ---- CAPIO-CL TOML CONFIGURATION: the file named by the document, then the caller's ----
+    configuration::CapioClConfiguration runtime;
+    const bool has_file = doc.contains("configuration");
+    if (has_file) {
+        const auto toml_config_path = doc["configuration"].as<std::string>();
+        CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
+                         toml_config_path.c_str());
+        runtime.load(toml_config_path);
+    }
+    if (config != nullptr) {
+        for (const auto &[key, value] : config->config) {
+            runtime.config[key] = value;
+        }
+    }
+    auto engine =
+        config == nullptr && !has_file ? new engine::Engine(true) : new engine::Engine(runtime);
+
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();
+    // the name of the document wins over the TOML file: only the caller overrides it
     if (config != nullptr) {
         config->getParameter("capiocl.workflow_name", &workflow_name, workflow_name);
     }
@@ -27,18 +43,6 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1_1(
     UPDATE_CALF_WORKFLOW_NAME(workflow_name);
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing configuration for workflow: %s",
                      workflow_name.c_str());
-
-    // ---- CAPIO-CL TOML CONFIGURATION ----
-    if (config == nullptr) {
-        if (doc.contains("configuration")) {
-            auto toml_config_path = doc["configuration"].as<std::string>();
-            CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
-                             toml_config_path.c_str());
-            engine->loadConfiguration(toml_config_path);
-        } else {
-            engine->useDefaultConfiguration();
-        }
-    }
 
     // ---- IO_Graph ----
     for (const auto &app : doc["IO_Graph"].array_range()) {
