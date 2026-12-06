@@ -81,6 +81,22 @@ else ()
     set(JSONCONS_BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
 endif ()
 
+set(_CAPIO_CL_EXTERNAL_YAMLCPP FALSE)
+find_package(yaml-cpp QUIET)
+if (TARGET yaml-cpp::yaml-cpp)
+    set(_CAPIO_CL_EXTERNAL_YAMLCPP TRUE)
+    message(STATUS "Using pre-installed yaml-cpp")
+else ()
+    # SOURCE_SUBDIR points nowhere so that only the sources are downloaded: they are compiled
+    # into libcapio_cl, which then installs without an additional yaml-cpp library
+    FetchContent_Declare(
+            yaml-cpp
+            GIT_REPOSITORY https://github.com/jbeder/yaml-cpp.git
+            GIT_TAG yaml-cpp-0.9.0
+            SOURCE_SUBDIR sources-only
+    )
+endif ()
+
 set(_CAPIO_CL_EXTERNAL_CALF FALSE)
 find_package(CALF CONFIG QUIET)
 if (CALF_FOUND AND COMMAND calf_enable_log)
@@ -111,6 +127,9 @@ if (NOT _CAPIO_CL_EXTERNAL_JSONCONS)
 endif ()
 if (NOT _CAPIO_CL_EXTERNAL_TOMLPLUSPLUS)
     list(APPEND _CAPIO_CL_FETCH_DEPS tomlplusplus)
+endif ()
+if (NOT _CAPIO_CL_EXTERNAL_YAMLCPP)
+    list(APPEND _CAPIO_CL_FETCH_DEPS yaml-cpp)
 endif ()
 if (NOT _CAPIO_CL_EXTERNAL_CALF)
     list(APPEND _CAPIO_CL_FETCH_DEPS calf)
@@ -212,6 +231,21 @@ endif ()
 
 target_link_libraries(libcapio_cl PRIVATE
         $<BUILD_INTERFACE:tomlplusplus::tomlplusplus>)
+
+if (_CAPIO_CL_EXTERNAL_YAMLCPP)
+    target_link_libraries(libcapio_cl PRIVATE yaml-cpp::yaml-cpp)
+else ()
+    file(GLOB _CAPIO_CL_YAMLCPP_SRC
+            "${yaml-cpp_SOURCE_DIR}/src/*.cpp"
+            "${yaml-cpp_SOURCE_DIR}/src/contrib/*.cpp"
+    )
+    target_sources(libcapio_cl PRIVATE ${_CAPIO_CL_YAMLCPP_SRC})
+    set_source_files_properties(${_CAPIO_CL_YAMLCPP_SRC} PROPERTIES COMPILE_OPTIONS "-w")
+    target_include_directories(libcapio_cl PRIVATE
+            "$<BUILD_INTERFACE:${yaml-cpp_SOURCE_DIR}/include>"
+    )
+    target_compile_definitions(libcapio_cl PRIVATE YAML_CPP_STATIC_DEFINE)
+endif ()
 
 find_library(LIBANL anl)
 if (LIBANL)
@@ -453,6 +487,7 @@ if (ENABLE_COVERAGE_PIPELINE)
             COMMAND ${LCOV_BIN}
             --remove ${COVERAGE_INFO}
             "*jsoncons*"
+            "*yaml-cpp*"
             "/usr/include/*"
             "*googletest*"
             "*tests/*"

@@ -45,39 +45,18 @@ TEST(EXCEPTION_SUITE_NAME, testParserException) {
     std::cout << "Loading jsons from " << JSON_DIR << std::endl;
 
     std::vector<std::filesystem::path> test_filenames = {
-        "ANonExistingFile",
-        "test1.json",
-        "test2.json",
-        "test3.json",
-        "test4.json",
-        "test5.json",
-        "test6.json",
-        "test7.json",
-        "test8.json",
-        "test9.json",
-        "test10.json",
-        "test11.json",
-        "test12.json",
-        "test13.json",
-        "test14.json",
-        "test15.json",
-        "test16.json",
-        "test17.json",
-        "test18.json",
-        "test19.json",
-        "test20.json",
-        "test21.json",
-        "test22.json",
-        "test23.json",
-        "test25.json",
+        "ANonExistingFile", "test1.json",  "test2.json",  "test3.json",  "test4.json",
+        "test5.json",       "test6.json",  "test7.json",  "test8.json",  "test9.json",
+        "test10.json",      "test11.json", "test12.json", "test13.json", "test14.json",
+        "test15.json",      "test16.json", "test17.json", "test18.json", "test19.json",
+        "test20.json",      "test21.json", "test22.json", "test23.json", "test25.json",
     };
     for (const auto &version : CAPIO_CL_AVAIL_VERSIONS) {
         for (const auto &test : test_filenames) {
             const auto test_file_path = test.empty() ? test : JSON_DIR / ("V" + version) / test;
             std::cout << "Testing on file " << test_file_path << std::endl;
 
-            EXPECT_THROW(parseConfiguration(test_file_path),
-                         capiocl::parser::ParserException);
+            EXPECT_THROW(parseConfiguration(test_file_path), capiocl::parser::ParserException);
         }
     }
 }

@@ -58,6 +58,25 @@ TEST(CONFIGURATION_SUITE_NAME, TestParseFromConfiguration) {
     EXPECT_EQ(engine->getWorkflowName(), "configured-workflow");
 }
 
+TEST(CONFIGURATION_SUITE_NAME, TestV1_1DocumentNamesTomlFile) {
+    // test24.json names sample1.toml, which is loaded: the name of the document wins over the
+    // one of the file
+    const std::unordered_map<std::string, std::string> base{
+        {"capiocl.config_path", "/tmp/capio_cl_jsons/V1.1/test24.json"},
+        {"capiocl.monitor.mcast.enabled", "false"},
+        {"capiocl.monitor.filesystem.enabled", "false"}};
+    std::unique_ptr<capiocl::engine::Engine> engine(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(base)));
+    EXPECT_EQ(engine->getWorkflowName(), "test");
+
+    // parameters provided by the caller win
+    auto overriding                     = base;
+    overriding["capiocl.workflow_name"] = "from-caller";
+    std::unique_ptr<capiocl::engine::Engine> overridden(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(overriding)));
+    EXPECT_EQ(overridden->getWorkflowName(), "from-caller");
+}
+
 TEST(CONFIGURATION_SUITE_NAME, TestParseRuntimeOnlyConfiguration) {
     capiocl::configuration::CapioClConfiguration config(
         std::unordered_map<std::string, std::string>{{"capiocl.workflow_name", "runtime-only"}});

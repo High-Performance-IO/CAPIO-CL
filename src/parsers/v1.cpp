@@ -1,11 +1,10 @@
-#include <fstream>
-
 #include "calf/StdOutLogger.h"
 #include "calf/StlLogger.h"
 #include "capio_cl_json_schemas.hpp"
 #include "capiocl.hpp"
 #include "capiocl/engine.h"
 #include "capiocl/parser.h"
+#include "document.h"
 
 capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1(
     const std::filesystem::path &source, const std::filesystem::path &resolve_prefix,
@@ -13,10 +12,8 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1(
     START_LOG(calf_current_tid(), "call()");
     auto engine = config == nullptr ? new engine::Engine(true) : new engine::Engine(*config);
 
-    // ---- Load JSON ----
-    std::ifstream file(source);
-
-    jsoncons::json doc = jsoncons::json::parse(file);
+    // ---- Load document ----
+    const jsoncons::json doc = document::load(source);
     validate_json(doc, schema_v1);
 
     // ---- workflow name ----
