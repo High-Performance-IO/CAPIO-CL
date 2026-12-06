@@ -1,6 +1,8 @@
 #ifndef CAPIO_CL_TEST_CONFIGURATION_HPP
 #define CAPIO_CL_TEST_CONFIGURATION_HPP
 
+#include <fstream>
+
 #define CONFIGURATION_SUITE_NAME TestTOMLConfiguration
 #include "capiocl/configuration.h"
 
@@ -75,6 +77,41 @@ TEST(CONFIGURATION_SUITE_NAME, TestV1_1DocumentNamesTomlFile) {
     std::unique_ptr<capiocl::engine::Engine> overridden(
         capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(overriding)));
     EXPECT_EQ(overridden->getWorkflowName(), "from-caller");
+}
+
+TEST(CONFIGURATION_SUITE_NAME, TestV1_1DocumentTomlFileNotLoaded) {
+    const std::filesystem::path toml("./v1_1_missing.toml"), path("./v1_1_configuration.json");
+    {
+        // a valid document of the test suite, naming a TOML file
+        std::ifstream in("/tmp/capio_cl_jsons/V1.1/test0.json");
+        auto document             = jsoncons::json::parse(in);
+        document["configuration"] = toml.string();
+        std::ofstream out(path);
+        out << document.to_string();
+    }
+    std::filesystem::remove(toml);
+    const std::unordered_map<std::string, std::string> base{
+        {"capiocl.config_path", path.string()},
+        {"capiocl.monitor.mcast.enabled", "false"},
+        {"capiocl.monitor.filesystem.enabled", "false"}};
+
+    // the file does not exist: it is an error to load it
+    EXPECT_ANY_THROW(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(base)));
+
+    // but a tool which only reads documents can ask not to, and the file is kept when written
+    auto unloaded                               = base;
+    unloaded["capiocl.load_configuration_file"] = "false";
+    std::unique_ptr<capiocl::engine::Engine> engine(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(unloaded)));
+    EXPECT_GT(engine->size(), 0);
+    const std::filesystem::path dump("./v1_1_configuration_dump.json");
+    capiocl::serializer::Serializer::dump(*engine, dump, false, capiocl::CAPIO_CL_VERSION::V1_1);
+    std::ifstream in(dump);
+    const auto written = jsoncons::json::parse(in);
+    EXPECT_EQ(written["configuration"].as<std::string>(), toml.string());
+    std::filesystem::remove(dump);
+    std::filesystem::remove(path);
 }
 
 TEST(CONFIGURATION_SUITE_NAME, TestParseRuntimeOnlyConfiguration) {

@@ -67,10 +67,12 @@ int upgrade(const std::filesystem::path &path, std::filesystem::path output) {
     }
 
     try {
-        // the monitors are of no use to a conversion
+        // the monitors are of no use to a conversion, and neither is the TOML file named by the
+        // document: it is not loaded, but it is kept in the upgraded document
         const capiocl::configuration::CapioClConfiguration config(
             std::unordered_map<std::string, std::string>{
                 {"capiocl.config_path", path.string()},
+                {"capiocl.load_configuration_file", "false"},
                 {"capiocl.monitor.mcast.enabled", "false"},
                 {"capiocl.monitor.filesystem.enabled", "false"}});
         const std::unique_ptr<capiocl::engine::Engine> engine(

@@ -1,7 +1,6 @@
 import json
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import py_capio_cl
@@ -65,29 +64,18 @@ def test_upgrade(tmp_path):
     assert "already at the latest version" in run("upgrade", str(output)).stdout
 
 
-def without_configuration(path, directory):
-    """Copy a file to a directory, without the "configuration" key naming a TOML file.
-
-    The tool checks the syntax only, while the parser also loads the TOML file named by that key,
-    and some files of the test suite name files which do not exist.
-    """
-    copy = Path(directory) / path.name
-    if path.suffix == ".json":
-        document = json.loads(path.read_text())
-        document.pop("configuration", None)
-        copy.write_text(json.dumps(document))
-    else:
-        copy.write_bytes(path.read_bytes())
-    return copy
-
-
 def parse(path):
-    """Parse a file with the library: None if it is not a valid configuration file"""
+    """Parse a file with the library: None if it is not a valid configuration file.
+
+    The TOML file named by the document is not loaded, as some files of the test suite name
+    files which do not exist: the syntax is what is compared with the tool.
+    """
     try:
         return py_capio_cl.Parser.parse(
             py_capio_cl.CapioClConfiguration(
                 {
                     "capiocl.config_path": str(path),
+                    "capiocl.load_configuration_file": "false",
                     "capiocl.monitor.mcast.enabled": "false",
                     "capiocl.monitor.filesystem.enabled": "false",
                 }
@@ -97,12 +85,6 @@ def parse(path):
         return None
 
 
-def parse_syntax(path):
-    """Parse a file, ignoring the TOML file it names"""
-    with tempfile.TemporaryDirectory() as directory:
-        return parse(without_configuration(path, directory))
-
-
 def test_configs_are_found():
     assert len(CONFIGS) >= len(DOCUMENTS)
     assert {path.parent.name for path in CONFIGS} == {f"V{v}" for v in DOCUMENTS}
@@ -110,7 +92,7 @@ def test_configs_are_found():
 
 def test_configs_cover_both_outcomes():
     # otherwise the checks of the files would pass whatever the tool says
-    accepted = {path for path in CONFIGS if parse_syntax(path) is not None}
+    accepted = {path for path in CONFIGS if parse(path) is not None}
     assert accepted and accepted != set(CONFIGS)
     assert {path.parent.name for path in accepted} == {f"V{v}" for v in DOCUMENTS}
 
@@ -119,7 +101,7 @@ def test_configs_cover_both_outcomes():
 def test_validate_agrees_with_the_parser(path):
     """The tool accepts exactly the files the parser accepts, and says which version they are"""
     result = run("validate", str(path))
-    accepted = parse_syntax(path) is not None
+    accepted = parse(path) is not None
     assert (result.returncode == 0) == accepted, result.stdout
     if accepted:
         # a file is valid for the version it declares, and for no other
@@ -131,12 +113,11 @@ def test_validate_agrees_with_the_parser(path):
 
 @pytest.mark.parametrize(
     "path",
-    [path for path in CONFIGS if parse_syntax(path) is not None],
+    [path for path in CONFIGS if parse(path) is not None],
     ids=lambda path: f"{path.parent.name}/{path.name}",
 )
 def test_upgrade_keeps_the_content(path, tmp_path):
     """An upgraded file is valid for the latest version, and has the content of the original"""
-    path = without_configuration(path, tmp_path)
     output = tmp_path / "upgraded.yaml"
     result = run("upgrade", str(path), "-o", str(output))
     assert result.returncode == 0, result.stderr
@@ -149,3 +130,16 @@ def test_upgrade_keeps_the_content(path, tmp_path):
     assert upgraded is not None
     assert upgraded.getWorkflowName() == original.getWorkflowName()
     assert sorted(upgraded.getPaths()) == sorted(original.getPaths())
+
+
+def test_upgrade_does_not_load_nor_lose_the_toml_file(tmp_path):
+    """The TOML file named by a document is not needed to upgrade it, and the document keeps it"""
+    source = Path("/tmp/capio_cl_jsons/V1.1/V1-1_test0.json")
+    toml = Path(json.loads(source.read_text())["configuration"])
+    assert not toml.exists()
+
+    output = tmp_path / "upgraded.yaml"
+    result = run("upgrade", str(source), "-o", str(output))
+    assert result.returncode == 0, result.stderr
+    assert f"configuration: {toml}" in output.read_text()
+    assert run("validate", str(output)).returncode == 0

@@ -18,8 +18,14 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1_1(
 
     // ---- CAPIO-CL TOML CONFIGURATION: the file named by the document, then the caller's ----
     configuration::CapioClConfiguration runtime;
-    const bool has_file = doc.contains("configuration");
-    if (has_file) {
+    const bool has_file   = doc.contains("configuration");
+    // a tool which only reads documents can ask not to load the TOML file they name
+    std::string load_file = "true";
+    if (config != nullptr) {
+        config->getParameter("capiocl.load_configuration_file", &load_file, load_file);
+    }
+    const bool load = has_file && load_file != "false";
+    if (load) {
         const auto toml_config_path = doc["configuration"].as<std::string>();
         CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
                          toml_config_path.c_str());
@@ -31,7 +37,10 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1_1(
         }
     }
     auto engine =
-        config == nullptr && !has_file ? new engine::Engine(true) : new engine::Engine(runtime);
+        config == nullptr && !load ? new engine::Engine(true) : new engine::Engine(runtime);
+    if (has_file) {
+        engine->_configuration_file = doc["configuration"].as<std::string>();
+    }
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();

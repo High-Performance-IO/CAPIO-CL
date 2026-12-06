@@ -166,6 +166,9 @@ void capiocl::serializer::Serializer::available_serializers::serialize_v2(
     jsoncons::ojson doc = jsoncons::ojson::object();
     doc["version"]      = CAPIO_CL_VERSION::V2;
     doc["name"]         = engine.getWorkflowName();
+    if (!engine._configuration_file.empty()) {
+        doc["configuration"] = engine._configuration_file;
+    }
     if (!aliases.empty()) {
         jsoncons::ojson block = jsoncons::ojson::object();
         for (const auto &[name, paths] : aliases) {

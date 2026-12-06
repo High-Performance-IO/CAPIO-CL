@@ -18,6 +18,9 @@ void capiocl::serializer::Serializer::available_serializers::serialize_v1_1(
     jsoncons::json doc;
     doc["version"] = 1.1;
     doc["name"]    = engine.getWorkflowName();
+    if (!engine._configuration_file.empty()) {
+        doc["configuration"] = engine._configuration_file;
+    }
 
     auto files = engine._capio_cl_entries;
     if (compress) {

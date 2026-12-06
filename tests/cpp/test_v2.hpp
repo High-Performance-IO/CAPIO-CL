@@ -259,10 +259,25 @@ TEST(V2_SUITE_NAME, testConfigurationFile) {
     EXPECT_TRUE(overridden->contains("other/a"));
     EXPECT_FALSE(overridden->isStoredInMemory("other/a"));
 
-    // a file which does not exist is an error
+    // a file which does not exist is an error...
     std::filesystem::remove(toml);
-    EXPECT_ANY_THROW(capiocl::parser::Parser::parse(
-        capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()}})));
+    const capiocl::configuration::CapioClConfiguration missing(
+        {{"capiocl.config_path", path.string()}});
+    EXPECT_ANY_THROW(capiocl::parser::Parser::parse(missing));
+
+    // ...unless the caller asks not to load it, as a tool which only reads documents does. The
+    // file is still named by the engine, and it is kept when the document is written again
+    const std::unique_ptr<capiocl::engine::Engine> unloaded(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(
+            {{"capiocl.config_path", path.string()},
+             {"capiocl.load_configuration_file", "false"},
+             {"capiocl.monitor.mcast.enabled", "false"},
+             {"capiocl.monitor.filesystem.enabled", "false"}})));
+    EXPECT_TRUE(unloaded->contains("a"));
+    const std::filesystem::path dump("./v2_configuration_dump.yaml");
+    capiocl::serializer::Serializer::dump(*unloaded, dump);
+    EXPECT_NE(v2_test::read(dump).find("configuration: " + toml.string()), std::string::npos);
+    std::filesystem::remove(dump);
     std::filesystem::remove(path);
 
     // the configuration must be a string: an embedded block is not part of the language
