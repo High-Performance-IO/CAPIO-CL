@@ -166,8 +166,8 @@ A document of any version can name its TOML file with the `configuration` key, f
 configuration: runtime.toml
 ```
 
-Without it, the default parameters are used. If the program provides its own `CapioClConfiguration`, the
-key is ignored.
+Without it, the default parameters are used. Parameters provided by the program in its own
+`CapioClConfiguration` override those of the file.
 
 Runtime behavior is configured with a TOML file loaded into `CapioClConfiguration`. This is separate from the
 coordination-language document: the TOML file selects the document, monitor backends, metadata storage, and dynamic

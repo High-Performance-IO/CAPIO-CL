@@ -38,8 +38,9 @@ configuration: runtime.toml
 ```
 
 - Without it, the default runtime parameters are used.
-- If the program calling `Parser::parse` provides its own `CapioClConfiguration`, the path
-  in the document is ignored.
+- Parameters given by the program calling `Parser::parse`, as keys and values in its
+  `CapioClConfiguration`, override those of the file.
+- A file which cannot be read is an error.
 - The serializer does not write the key, as it does not for 1.1.
 
 ### aliases
