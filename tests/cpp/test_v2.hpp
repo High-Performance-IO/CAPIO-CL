@@ -235,12 +235,34 @@ TEST(V2_SUITE_NAME, testIsFileOnUnseenPath) {
 TEST(V2_SUITE_NAME, testConfigurationFile) {
     const std::filesystem::path toml("./v2_runtime.toml"), path("./v2_configuration.yaml");
     v2_test::write(toml, "[capiocl]\nworkflow_name = \"from_toml\"\n"
+                         "resolve_path = \"run\"\nstore_all_in_memory = true\n"
                          "[capiocl.monitor.mcast]\nenabled = false\n"
                          "[capiocl.monitor.filesystem]\nenabled = false\n");
     v2_test::write(path, "version: \"2.0\"\nname: test\nconfiguration: " + toml.string() +
                              "\ngraph:\n  - a: {type: file}\n");
-    const std::unique_ptr<capiocl::engine::Engine> engine(parseConfiguration(path));
-    EXPECT_TRUE(engine->contains("a"));
+
+    // the parameters come from the TOML file named by the document
+    const std::unique_ptr<capiocl::engine::Engine> engine(capiocl::parser::Parser::parse(
+        capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()}})));
+    EXPECT_EQ(engine->getWorkflowName(), "from_toml");
+    EXPECT_TRUE(engine->contains("run/a"));
+    EXPECT_TRUE(engine->isStoredInMemory("run/a"));
+
+    // parameters provided by the caller win over those of the file
+    const std::unique_ptr<capiocl::engine::Engine> overridden(
+        capiocl::parser::Parser::parse(capiocl::configuration::CapioClConfiguration(
+            {{"capiocl.config_path", path.string()},
+             {"capiocl.resolve_path", "other"},
+             {"capiocl.store_all_in_memory", "false"},
+             {"capiocl.workflow_name", "from_caller"}})));
+    EXPECT_EQ(overridden->getWorkflowName(), "from_caller");
+    EXPECT_TRUE(overridden->contains("other/a"));
+    EXPECT_FALSE(overridden->isStoredInMemory("other/a"));
+
+    // a file which does not exist is an error
+    std::filesystem::remove(toml);
+    EXPECT_ANY_THROW(capiocl::parser::Parser::parse(
+        capiocl::configuration::CapioClConfiguration({{"capiocl.config_path", path.string()}})));
     std::filesystem::remove(path);
 
     // the configuration must be a string: an embedded block is not part of the language
@@ -249,7 +271,6 @@ TEST(V2_SUITE_NAME, testConfigurationFile) {
         EXPECT_THROW(parseConfiguration(path), capiocl::parser::ParserException) << block;
         std::filesystem::remove(path);
     }
-    std::filesystem::remove(toml);
 }
 
 #endif // CAPIO_CL_TEST_V2_HPP

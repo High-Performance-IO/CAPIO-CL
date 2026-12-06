@@ -42,34 +42,32 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
     const auto doc = document::load(source);
     validate_json(doc, schema_v2);
 
-    auto engine = std::unique_ptr<engine::Engine>(
-        config == nullptr ? new engine::Engine(false) : new engine::Engine(*config));
-
-    // ---- runtime configuration: a TOML file, referenced by the document ----
-    if (config == nullptr) {
-        if (doc.contains("configuration")) {
-            const auto toml_config_path = doc["configuration"].as<std::string>();
-            CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
-                             toml_config_path.c_str());
-            engine->loadConfiguration(toml_config_path);
-        } else {
-            engine->useDefaultConfiguration();
+    // ---- runtime configuration: the TOML file named by the document, then the caller's ----
+    configuration::CapioClConfiguration runtime;
+    const bool has_file = doc.contains("configuration");
+    if (has_file) {
+        const auto toml_config_path = doc["configuration"].as<std::string>();
+        CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
+                         toml_config_path.c_str());
+        runtime.load(toml_config_path);
+    }
+    if (config != nullptr) {
+        for (const auto &[key, value] : config->config) {
+            runtime.config[key] = value;
         }
     }
 
-    std::string prefix, memory_only;
-    prefix      = resolve_prefix.string();
-    memory_only = store_only_in_memory ? "true" : "false";
-    if (config != nullptr) {
-        config->getParameter("capiocl.resolve_path", &prefix, prefix);
-        config->getParameter("capiocl.store_all_in_memory", &memory_only, memory_only);
-    }
+    auto engine = std::unique_ptr<engine::Engine>(
+        config == nullptr && !has_file ? new engine::Engine(true) : new engine::Engine(runtime));
+
+    std::string prefix = resolve_prefix.string();
+    std::string memory_only = store_only_in_memory ? "true" : "false";
+    runtime.getParameter("capiocl.resolve_path", &prefix, prefix);
+    runtime.getParameter("capiocl.store_all_in_memory", &memory_only, memory_only);
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();
-    if (config != nullptr) {
-        config->getParameter("capiocl.workflow_name", &workflow_name, workflow_name);
-    }
+    runtime.getParameter("capiocl.workflow_name", &workflow_name, workflow_name);
     engine->setWorkflowName(workflow_name);
     UPDATE_CALF_WORKFLOW_NAME(workflow_name);
     CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Parsing configuration for workflow: %s",
