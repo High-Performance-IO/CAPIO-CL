@@ -27,11 +27,11 @@
 **CAPIO-CL** is a novel I/O coordination language that enables users to annotate file-based workflow data dependencies
 with **synchronization semantics** for files and directories.
 Designed to facilitate **transparent overlap between computation and I/O operations**, CAPIO-CL allows multiple
-producer–consumer application modules to coordinate efficiently using a **JSON-based syntax**.
+producer–consumer application modules to coordinate efficiently using a **YAML or JSON syntax**.
 
 For detailed documentation and examples, please visit:
 
-[![CAPIO Website](https://img.shields.io/badge/CAPIO%20Website-Documentation-brightgreen?logo=readthedocs&logoColor=white)](https://capio.hpc4ai.it/docs/coord-language/)
+[![CAPIO Website](https://img.shields.io/badge/CAPIO%20Website-Documentation-brightgreen?logo=readthedocs&logoColor=white)](https://capio.hpc4ai.it/docs/)
 
 
 
@@ -45,8 +45,8 @@ The **CAPIO Coordination Language (CAPIO-CL)** allows applications to declare:
 - **Synchronization semantics** across different processes
 - **Commit policies** for I/O objects
 
-At runtime, CAPIO-CL’s parser and engine components analyze, track, and manage these declared relationships, enabling *
-*transparent data sharing** and **cross-application optimizations**.
+At runtime, CAPIO-CL’s parser and engine components analyze, track, and manage these declared relationships, enabling
+**transparent data sharing** and **cross-application optimizations**.
 
 
 ---
@@ -57,19 +57,20 @@ At runtime, CAPIO-CL’s parser and engine components analyze, track, and manage
 
 - C++17 or greater
 - Cmake 3.15 or newer
-- Python3 to bundle CAPIO-CL json schemas into target binaries
-- [danielaparker/jsoncons](https://github.com/danielaparker/jsoncons) to parse, serialize and validate CAPIO-CL JSON
+- `bash`, to bundle the CAPIO-CL JSON schemas into the library
+- [danielaparker/jsoncons](https://github.com/danielaparker/jsoncons) to parse, serialize and validate CAPIO-CL
   config files
+- [jbeder/yaml-cpp](https://github.com/jbeder/yaml-cpp) to read and write CAPIO-CL YAML config files
 - [GoogleTest](https://github.com/google/googletest) for automated testing
 - [pybind11](https://github.com/pybind/pybind11) when building python wheels
 - [CALF](https://github.com/High-Performance-IO/CALF) for both logs and CLI messages
 
-jsoncons, GoogleTest and pybind11 are fetched automatically by CMake — no manual setup required.
+jsoncons, yaml-cpp, GoogleTest and pybind11 are fetched automatically by CMake — no manual setup required.
 
 ### Steps
 
 ```bash
-Clone
+# Clone
 git clone https://github.com/High-Performance-IO/CAPIO-CL.git
 
 
@@ -78,11 +79,10 @@ cmake ..
 make 
 ```
 
-By default, this will:
+By default, this builds the **libcapio_cl** static library. Add:
 
-- Build the **"libcapio_cl"** static library
-- Build the **"CAPIO_CL_tests"** executable (GoogleTest-based)
-- Build the **"py_capio_cl"** python bindings (pybind11)
+- `-DCAPIO_CL_BUILD_TESTS=ON` for the **CAPIO_CL_tests** executable (GoogleTest-based)
+- `-DBUILD_PYTHON_BINDINGS=ON` for the **py_capio_cl** python bindings (pybind11)
 
 ---
 
@@ -143,7 +143,7 @@ You can build and install the Python bindings directly from the CAPIO-CL source 
 pip install --upgrade pip
 pip install -r build-requirements.txt
 python -m build
-pip install dst/*.whl
+pip install dist/*.whl
 ```
 
 This will build the Python wheel and install it into your current environment using an ad-hoc build environment, which
@@ -160,17 +160,26 @@ This assumes that all build dependencies not fetched by cmake are available.
 
 ## Runtime TOML Configuration
 
-Runtime behavior is configured with a TOML file loaded into `CapioClConfiguration`. This is separate from the JSON
-coordination-language document: the TOML file selects the JSON document, monitor backends, metadata storage, and dynamic
+A document of any version can name its TOML file with the `configuration` key, for 2.0 too:
+
+```yaml
+configuration: runtime.toml
+```
+
+Without it, the default parameters are used. Parameters provided by the program in its own
+`CapioClConfiguration` override those of the file.
+
+Runtime behavior is configured with a TOML file loaded into `CapioClConfiguration`. This is separate from the
+coordination-language document: the TOML file selects the document, monitor backends, metadata storage, and dynamic
 API settings.
 
 ### Complete example
 
 ```toml
-# Workflow and optional JSON coordination-language document
+# Workflow and optional coordination-language document
 [capiocl]
 workflow_name = "my-workflow"
-config_path = "workflow.json"
+config_path = "workflow.yaml"
 resolve_path = "/data/run-42"
 store_all_in_memory = false
 
@@ -200,9 +209,9 @@ port = 12345
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `capiocl.workflow_name` | string | JSON `name`, or `CAPIO` without JSON | Overrides the workflow name. |
-| `capiocl.config_path` | string/path | empty | JSON CAPIO-CL document to parse. An empty value creates a runtime-only engine. |
-| `capiocl.resolve_path` | string/path | empty | Prefix applied to relative paths in the JSON document. |
+| `capiocl.workflow_name` | string | document `name`, or `CAPIO` without one | Overrides the workflow name. |
+| `capiocl.config_path` | string/path | empty | CAPIO-CL document (YAML or JSON) to parse. An empty value creates a runtime-only engine. |
+| `capiocl.resolve_path` | string/path | empty | Prefix applied to relative paths in the document. |
 | `capiocl.store_all_in_memory` | boolean | `false` | Marks every parsed data path for in-memory storage. |
 | `capiocl.dynamic_api.enabled` | boolean | `false` | Starts the dynamic configuration API. |
 | `capiocl.dynamic_api.ip` | string | `224.224.224.3` | Multicast address used by the dynamic API. |
@@ -275,14 +284,16 @@ A simplified example of CAPIO-CL usage in C++:
 
 ```c++
 #include "capiocl.hpp"
+#include "capiocl/engine.h"
+#include "capiocl/serializer.h"
 
 int main() {
-    capiocl::Engine engine;
-    engine.newFile("Hello_World.txt")
+    capiocl::engine::Engine engine;
+    engine.newFile("Hello_World.txt");
     engine.print();
-    
-    // Dump engine to configuration file
-    capiocl::Serializer::dump(engine, "my_workflow", "my_workflow.json")
+
+    // Dump engine to a CAPIO-CL 2.0 configuration file (.yaml or .json)
+    capiocl::serializer::Serializer::dump(engine, "my_workflow.yaml");
     return 0;
 }
 ```
@@ -290,20 +301,20 @@ int main() {
 The `py_capio_cl` module provides access to CAPIO-CL’s core functionality through a high-level Python interface.
 
 ```python
-from py_capio_cl import Engine, Serializer
+from py_capio_cl import Engine, serialize
 
 engine = Engine()
 engine.newFile("Hello_World.txt")
 engine.print()
 
 # Dump engine to configuration file
-Serializer.dump(engine, "my_workflow", "my_workflow.json")
+serialize(engine, "my_workflow.yaml")
 ```
 
 ## Notes
 
-- All GET endpoints expect a JSON body containing the targeted file path.
-- The API is intended for local control and orchestration, not public exposure.
+- The dynamic API receives rules as UDP multicast datagrams.
+- Datagrams are not authenticated: enable it only on a trusted network.
 
 ---
 
@@ -311,8 +322,8 @@ Serializer.dump(engine, "my_workflow", "my_workflow.json")
 
 | Name                         | Role                          | Contact                                                                                                      |
 |------------------------------|-------------------------------|--------------------------------------------------------------------------------------------------------------|
-| **Marco Edoardo Santimaria** | Designer and Maintainer       | [email](mailto:marcoedoardo.santimaria@unito.it)  \| [Homepage](https://alpha.di.unito.it/marco-santimaria/) |
-| **Iacopo Colonnelli**        | Workflows Expert and Designer | [email](mailto:iacopo.colonnelli@unito.it)    \| [Homepage](https://alpha.di.unito.it/iacopo-colonnelli/)    |
+| **Marco Edoardo Santimaria** | Designer and Maintainer       | [email](mailto:marcoedoardo.santimaria@unito.it) |
+| **Iacopo Colonnelli**        | Workflows Expert and Designer | [email](mailto:iacopo.colonnelli@unito.it)    |
 | **Massimo Torquati**         | Designer                      | [email](mailto:massimo.torquati@unipi.it) \| [Homepage](http://calvados.di.unipi.it/paragroup/torquati/)     |
 | **Marco Aldinucci**          | Designer                      | [email](mailto:marco.aldinucci@unito.it)  \| [Homepage](https://alpha.di.unito.it/marco-aldinucci/)          |
 
@@ -320,4 +331,4 @@ Serializer.dump(engine, "my_workflow", "my_workflow.json")
 
 | Name                            | Role     | Contact                                                                                                          |
 |---------------------------------|----------|------------------------------------------------------------------------------------------------------------------|
-| **Alberto Riccardo Martinelli** | Designer | [email](mailto:albertoriccardo.martinelli@unito.it) \| [Homepage](https://alpha.di.unito.it/alberto-martinelli/) |
+| **Alberto Riccardo Martinelli** | Designer | [email](mailto:albertoriccardo.martinelli@unito.it) |
