@@ -213,6 +213,7 @@ port = 12345
 | `capiocl.config_path` | string/path | empty | CAPIO-CL document (YAML or JSON) to parse. An empty value creates a runtime-only engine. |
 | `capiocl.resolve_path` | string/path | empty | Prefix applied to relative paths in the document. |
 | `capiocl.store_all_in_memory` | boolean | `false` | Marks every parsed data path for in-memory storage. |
+| `capiocl.load_configuration_file` | boolean | `true` | Loads the TOML file named by the `configuration` key of the document. When `false` the file is not needed, and the key is kept when the document is written again. |
 | `capiocl.dynamic_api.enabled` | boolean | `false` | Starts the dynamic configuration API. |
 | `capiocl.dynamic_api.ip` | string | `224.224.224.3` | Multicast address used by the dynamic API. |
 | `capiocl.dynamic_api.port` | integer | `11223` | UDP port used by the dynamic API. |

@@ -72,6 +72,7 @@ keys.
 | `capiocl.config_path`         | path    | empty                          | Document to parse. If empty, the engine starts empty   |
 | `capiocl.resolve_path`        | path    | empty                          | Prefix of the relative paths of the document           |
 | `capiocl.store_all_in_memory` | boolean | `false`                        | Store every path in memory                             |
+| `capiocl.load_configuration_file` | boolean | `true`                         | Load the TOML file named by the `configuration` key of the document. A tool which only reads documents sets it to `false`: the file is then not needed, and the key is kept when the document is written again |
 
 ### Dynamic API
 

@@ -42,8 +42,9 @@ configuration: runtime.toml
   `CapioClConfiguration`, override those of the file.
 - The `name` of the document wins over a `workflow_name` of the file. Only the program
   calling `Parser::parse` overrides it.
-- A file which cannot be read is an error.
-- The serializer does not write the key, as it does not for 1.1.
+- A file which cannot be read is an error, unless the program sets `capiocl.load_configuration_file`
+  to `false`: a tool which only reads documents, like `capiocl-utils`, does not need it.
+- The serializer writes the key back, so a document keeps it when it is written again.
 
 ### aliases
 

@@ -35,5 +35,4 @@ written as JSON.
 | `configuration: file.toml` (1.1)        | `configuration: file.toml`, unchanged            |
 
 A document can also be converted with the library: parse it, then write it with
-`Serializer::dump`, which produces 2.0 by default. Comments and the `configuration` key of a 1.1
-document are not carried over: add it again by hand.
+`Serializer::dump`, which produces 2.0 by default. Comments are not carried over. The `configuration` key is.
