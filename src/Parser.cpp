@@ -173,7 +173,7 @@ capiocl::engine::Engine *
 capiocl::parser::Parser::makeEngine(const jsoncons::json &doc,
                                     const configuration::CapioClConfiguration *config,
                                     configuration::CapioClConfiguration &runtime) {
-    const bool has_file = doc.contains("configuration");
+    const bool has_file   = doc.contains("configuration");
     std::string load_file = "true";
     if (config != nullptr) {
         config->getParameter("capiocl.load_configuration_file", &load_file, load_file);
@@ -190,7 +190,8 @@ capiocl::parser::Parser::makeEngine(const jsoncons::json &doc,
             runtime.config[key] = value;
         }
     }
-    auto engine = config == nullptr && !load ? new engine::Engine(true) : new engine::Engine(runtime);
+    auto engine =
+        config == nullptr && !load ? new engine::Engine(true) : new engine::Engine(runtime);
     if (has_file) {
         engine->_configuration_file = doc["configuration"].as<std::string>();
     }
