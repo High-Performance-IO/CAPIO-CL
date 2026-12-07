@@ -8,6 +8,7 @@
 #include "capiocl.hpp"
 #include "capiocl/configuration.h"
 #include "capiocl/engine.h"
+#include "capiocl/environment.h"
 #include "capiocl/parser.h"
 #include "document.h"
 
@@ -29,6 +30,23 @@ std::vector<std::string> applications(const jsoncons::json &rule, const char *ke
         }
     }
     return names;
+}
+
+/// @brief Read the crypto field. Environment references are checked but kept unresolved.
+capiocl::engine::CryptoConfig cryptoConfig(const jsoncons::json &crypto) {
+    if (crypto.is_bool()) {
+        return {};
+    }
+    try {
+        if (crypto.is_string()) {
+            return capiocl::engine::CryptoConfig(crypto.as<std::string>());
+        }
+        return capiocl::engine::CryptoConfig(crypto["algorithm"].as<std::string>(),
+                                             crypto["block_size"].as<int64_t>(),
+                                             crypto.get_value_or<std::string>("key", ""));
+    } catch (const std::invalid_argument &e) {
+        throw capiocl::parser::ParserException(std::string("Invalid crypto section: ") + e.what());
+    }
 }
 
 } // namespace
@@ -136,6 +154,16 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
             entry.store_in_memory = storage.get_value_or<std::string>("media", "fs") == "memory";
             entry.permanent       = storage.get_value_or<bool>("permanent", false);
             entry.home_node       = storage.get_value_or<std::string>("home_node", "");
+            if (storage.contains("crypto")) {
+                entry.crypto = cryptoConfig(storage["crypto"]);
+                if (entry.crypto.hasLiteralKey()) {
+                    // the key itself is not printed
+                    CALF_PRINT_COLOR(CALF_CLI_LEVEL_WARNING,
+                                     "Crypto key of %s is written in clear text. Use a ${NAME} "
+                                     "environment reference instead",
+                                     target.c_str());
+                }
+            }
         }
 
         for (const auto &path : expand(target)) {
