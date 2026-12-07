@@ -44,21 +44,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
 
     // ---- runtime configuration: the TOML file named by the document, then the caller's ----
     configuration::CapioClConfiguration runtime;
-    const bool has_file = doc.contains("configuration");
-    if (has_file) {
-        const auto toml_config_path = doc["configuration"].as<std::string>();
-        CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
-                         toml_config_path.c_str());
-        runtime.load(toml_config_path);
-    }
-    if (config != nullptr) {
-        for (const auto &[key, value] : config->config) {
-            runtime.config[key] = value;
-        }
-    }
-
-    auto engine = std::unique_ptr<engine::Engine>(
-        config == nullptr && !has_file ? new engine::Engine(true) : new engine::Engine(runtime));
+    auto engine = std::unique_ptr<engine::Engine>(makeEngine(doc, config, runtime));
 
     std::string prefix      = resolve_prefix.string();
     std::string memory_only = store_only_in_memory ? "true" : "false";

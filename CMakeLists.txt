@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.15)
 project(CAPIO-CL
         LANGUAGES CXX
         DESCRIPTION "Cross-Application Programmable IO - Coordination Language"
-        VERSION 2.1.1
+        VERSION 2.2.0
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -33,6 +33,7 @@ option(CAPIO_CL_BUILD_TESTS "Build CAPIO-CL test suite" OFF)
 option(BUILD_PYTHON_BINDINGS "Build python bindings for CAPIO-CL" OFF)
 option(ENABLE_COVERAGE "Enable code coverage collection" FALSE)
 option(ENABLE_COVERAGE_PIPELINE "Add dedicated target to execute and collect coverage" OFF)
+option(BUILD_UTILS "Build CAPIO-CL utility binaries" OFF)
 option(CAPIO_CL_INSTALL "Install CAPIO-CL library, headers, and CMake package files" ${_CAPIO_CL_IS_TOP_LEVEL})
 
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -251,6 +252,37 @@ find_library(LIBANL anl)
 if (LIBANL)
     target_link_libraries(libcapio_cl PRIVATE ${LIBANL})
 endif ()
+
+
+#####################################
+# CAPIO-CL Utilities
+#####################################
+
+if (BUILD_UTILS)
+    FetchContent_Declare(
+            args
+            GIT_REPOSITORY https://github.com/Taywee/args.git
+            GIT_TAG 6.4.7
+    )
+
+    set(ARGS_BUILD_EXAMPLE OFF CACHE INTERNAL "")
+    set(ARGS_BUILD_UNITTESTS OFF CACHE INTERNAL "")
+    FetchContent_MakeAvailable(args)
+
+    add_executable(capiocl_utils utilities/capiocl-utils.cpp)
+    set_target_properties(capiocl_utils PROPERTIES OUTPUT_NAME capiocl-utils)
+
+    target_include_directories(capiocl_utils PRIVATE ${args_SOURCE_DIR})
+    target_link_libraries(capiocl_utils PRIVATE libcapio_cl)
+
+    # The tool embeds the schemas and links the library statically: the binary is self contained.
+    if (SKBUILD)
+        # pip install: the wheel puts it in the scripts directory, so it ends up in the PATH
+        install(TARGETS capiocl_utils RUNTIME DESTINATION ${SKBUILD_SCRIPTS_DIR})
+    elseif (CAPIO_CL_INSTALL)
+        install(TARGETS capiocl_utils RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif ()
+endif (BUILD_UTILS)
 
 #####################################
 # set CALF logger component name

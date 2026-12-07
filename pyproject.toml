@@ -39,3 +39,4 @@ ninja.version = ">=1.10"
 
 [tool.scikit-build.cmake.define]
 BUILD_PYTHON_BINDINGS = true
+BUILD_UTILS = true

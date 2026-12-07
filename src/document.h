@@ -5,6 +5,9 @@
 
 #include <jsoncons/json.hpp>
 
+#include "capiocl/configuration.h"
+#include "capiocl/engine.h"
+
 /// @brief Namespace containing the reading and writing of CAPIO-CL documents, in JSON or YAML
 namespace capiocl::document {
 
