@@ -3,6 +3,31 @@
   "title": "CAPIO-CL Configuration Schema v2.0",
   "type": "object",
   "definitions": {
+    "crypto": {
+      "description": "Encryption of the entry: false, an algorithm name, or a full specification.",
+      "oneOf": [
+        { "const": false },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "algorithm": { "type": "string", "minLength": 1 },
+            "block_size": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Size in bytes of the encrypted blocks."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Secret key. Use ${NAME} to read it from the environment at run time."
+            }
+          },
+          "required": ["algorithm", "block_size"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "streaming": {
       "type": "object",
       "properties": {
@@ -40,6 +65,7 @@
       "properties": {
         "media": { "type": "string", "enum": ["memory", "fs"] },
         "permanent": { "type": "boolean" },
+        "crypto": { "$ref": "#/definitions/crypto" },
         "home_node": {
           "type": "string",
           "minLength": 1,
