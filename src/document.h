@@ -29,19 +29,6 @@ bool isYamlPath(const std::filesystem::path &path);
 jsoncons::json load(const std::filesystem::path &source);
 
 /**
- * @brief Build the engine of a document: load the TOML file it names, then apply the caller's
- * configuration on top. Setting capiocl.load_configuration_file to "false" skips the TOML file, for
- * tools which only read documents.
- * @param doc The document
- * @param config Configuration of the caller, or nullptr
- * @param runtime Receives the merged configuration; the engine is built from it
- * @return A new engine, owned by the caller
- */
-engine::Engine *makeEngine(const jsoncons::json &doc,
-                           const configuration::CapioClConfiguration *config,
-                           configuration::CapioClConfiguration &runtime);
-
-/**
  * @brief Write a document as YAML, keeping the order of the keys
  * @param doc Document to write
  * @param out Output stream

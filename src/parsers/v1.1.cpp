@@ -18,7 +18,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v1_1(
 
     // ---- CAPIO-CL TOML CONFIGURATION: the file named by the document, then the caller's ----
     configuration::CapioClConfiguration runtime;
-    auto engine = document::makeEngine(doc, config, runtime);
+    auto engine = makeEngine(doc, config, runtime);
 
     // ---- workflow name ----
     std::string workflow_name = doc["name"].as<std::string>();

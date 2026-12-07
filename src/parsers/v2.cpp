@@ -44,7 +44,7 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
 
     // ---- runtime configuration: the TOML file named by the document, then the caller's ----
     configuration::CapioClConfiguration runtime;
-    auto engine = std::unique_ptr<engine::Engine>(document::makeEngine(doc, config, runtime));
+    auto engine = std::unique_ptr<engine::Engine>(makeEngine(doc, config, runtime));
 
     std::string prefix      = resolve_prefix.string();
     std::string memory_only = store_only_in_memory ? "true" : "false";

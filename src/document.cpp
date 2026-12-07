@@ -176,31 +176,3 @@ void capiocl::document::writeYaml(const jsoncons::ojson &doc, std::ostream &out)
     emit(doc, emitter);
     out << emitter.c_str() << std::endl;
 }
-
-capiocl::engine::Engine *
-capiocl::document::makeEngine(const jsoncons::json &doc,
-                              const configuration::CapioClConfiguration *config,
-                              configuration::CapioClConfiguration &runtime) {
-    const bool has_file = doc.contains("configuration");
-    std::string load_file = "true";
-    if (config != nullptr) {
-        config->getParameter("capiocl.load_configuration_file", &load_file, load_file);
-    }
-    const bool load = has_file && load_file != "false";
-    if (load) {
-        const auto toml_config_path = doc["configuration"].as<std::string>();
-        CALF_PRINT_COLOR(CALF_CLI_LEVEL_INFO, "Using TOML configuration file: %s",
-                         toml_config_path.c_str());
-        runtime.load(toml_config_path);
-    }
-    if (config != nullptr) {
-        for (const auto &[key, value] : config->config) {
-            runtime.config[key] = value;
-        }
-    }
-    auto engine = config == nullptr && !load ? new engine::Engine(true) : new engine::Engine(runtime);
-    if (has_file) {
-        engine->_configuration_file = doc["configuration"].as<std::string>();
-    }
-    return engine;
-}
