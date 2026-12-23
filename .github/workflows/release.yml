@@ -25,65 +25,6 @@ jobs:
         with:
           tag: "v${{ env.CAPIO_CL_VERSION }}"
 
-  generate-documentation:
-    name: "Build documentation"
-    needs:
-      - check-tag-existance
-    if: ${{ needs.check-tag-existance.outputs.exists == 'false' }}
-    # Not ubuntu-latest: its TeX Live 2025 (Ubuntu 26.04) breaks the tabu package that Doxygen
-    # uses for tables, so the PDF manual fails to build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: "Install packages"
-        run: |
-          sudo apt update
-          sudo apt install wget make graphviz texlive texlive-latex-extra
-      - name: "Install Doxygen 1.14.0"
-        run: |
-          # From GitHub: www.doxygen.nl may answer runners with an HTML page instead of the file
-          wget https://github.com/doxygen/doxygen/releases/download/Release_1_14_0/doxygen-1.14.0.linux.bin.tar.gz
-          tar -xzf doxygen-1.14.0.linux.bin.tar.gz
-          sudo mv doxygen-1.14.0/bin/doxygen /usr/local/bin/doxygen
-          doxygen --version
-      - name: "Run Doxygen"
-        working-directory: doxygen
-        run: make pdf
-      - name: "Upload pdf documentation"
-        uses: actions/upload-artifact@v7
-        with:
-          path: "doxygen/documentation*.pdf"
-          name: "documentation.pdf"
-      - name: "Upload html documentation"
-        uses: actions/upload-artifact@v7
-        with:
-          path: "doxygen/generated/html/"
-          name: "documentation-html"
-          retention-days: 1
-
-  # Not listed in any other job's `needs`: a failure here does not block the release.
-  deploy-documentation:
-    name: "Deploy documentation page"
-    needs:
-      - generate-documentation
-    runs-on: ubuntu-latest
-    steps:
-      - name: "Download html documentation"
-        uses: actions/download-artifact@v8
-        with:
-          name: "documentation-html"
-          path: "doxygen/generated/html"
-      - name: "Deploy documentation page"
-        uses: appleboy/scp-action@v1.0.0
-        with:
-          host: capio.hpc4ai.it
-          key: ${{ secrets.CAPIO_CL_DOC_DEPLOY_KEY }}
-          rm: true
-          source: "doxygen/generated/html/"
-          strip_components: 3
-          target: /mnt/services/capio/nginx/html/capiocl
-          username: capio-user
-
   riscv-wheels:
     name: "Build RISC-V Ubuntu Python wheels"
     if: ${{ needs.check-tag-existance.outputs.exists == 'false' }}
@@ -142,7 +83,7 @@ jobs:
   github:
     name: "Create GitHub Release"
     if: ${{ needs.check-tag-existance.outputs.exists == 'false' && github.event.workflow_run.conclusion == 'success' }}
-    needs: [ check-tag-existance, riscv-wheels, generate-documentation ]
+    needs: [ check-tag-existance, riscv-wheels ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -164,7 +105,6 @@ jobs:
           generate_release_notes: true
           files: |
             **/*.whl
-            **/*.pdf
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

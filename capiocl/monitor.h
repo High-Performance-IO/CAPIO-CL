@@ -247,7 +247,7 @@ class MulticastMonitor final : public MonitorInterface {
      *
      * @param committed_files Vector storing committed file paths.
      * @param lock Mutex protecting shared access to committed_files.
-     * @param close_counts Close counts of each path, by the engine that sent them.
+     * @param close_counts Closes counted for each path and each sender.
      * @param close_count_lock Mutex protecting shared access to close_counts.
      * @param socket Socket that joined the group of the commits.
      * @param ip_addr Multicast commit listen address.
