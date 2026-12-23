@@ -40,8 +40,10 @@ Please ensure that the following checklist is fulfilled:
 ### 4. Follow the Coding Style
 
 - Use the same formatting as existing files (e.g., `.clang-format` in the root).
-- All new methods **must** have doxygen documentation. Please ensure that the documentation builds
-- Update examples, README, or other documentation sections when relevant.
+- All new methods **must** have doxygen documentation. CI fails on any warning of Doxygen.
+- Document a change of behaviour in the [manual](https://github.com/High-Performance-IO/capio-tools/tree/master/manual/capiocl),
+  with a pull request to capio-tools that the description of yours links. If no documentation is needed, ask for the label
+  `no-docs`.
 
 ### 5. Submit a Pull Request
 
@@ -63,7 +65,8 @@ Please ensure that the following checklist is fulfilled:
 
 ## Documentation, Examples & Tests
 
-- Documentation lives in the `doxygen/` folder and within the README.
+- Documentation is in the [manual](https://capio.hpc4ai.it/docs/capiocl/capiocl_user.html), whose pages are in
+  [capio-tools](https://github.com/High-Performance-IO/capio-tools/tree/master/manual/capiocl).
 - Examples and usage snippets should be updated alongside any API changes.
 - Tests (C++ or Python) should accompany new features or changed behavior — aim for coverage and clarity.
 
