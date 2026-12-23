@@ -4,6 +4,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "capiocl/environment.h"
+
 #define V2_SUITE_NAME TestV2
 
 namespace v2_test {
@@ -49,6 +51,9 @@ TEST(V2_SUITE_NAME, testExample) {
         EXPECT_TRUE(engine->isStoredInMemory(reads));
         EXPECT_TRUE(engine->isPermanent(reads));
         EXPECT_EQ(engine->getHomeNodePolicy(reads), "create");
+        EXPECT_EQ(engine->getCryptoConfig(reads).getAlgorithm(), "aes-256");
+        EXPECT_EQ(engine->getCryptoConfig(reads).getBlockSize(),
+                  capiocl::engine::CryptoConfig::DEFAULT_BLOCK_SIZE);
 
         EXPECT_EQ(engine->getCommitCloseCount(bam), 4);
 
@@ -58,6 +63,7 @@ TEST(V2_SUITE_NAME, testExample) {
         EXPECT_FALSE(engine->isStoredInMemory(bam + ".bai"));
 
         EXPECT_EQ(engine->getHomeNodePolicy("data/variants/chr1.vcf"), "node01");
+        EXPECT_FALSE(engine->getCryptoConfig("data/variants/chr1.vcf").isEnabled());
 
         EXPECT_TRUE(engine->isDirectory("data/qc_reports"));
         EXPECT_EQ(engine->getCommitRule("data/qc_reports"), capiocl::commitRules::ON_N_FILES);
@@ -109,6 +115,59 @@ TEST(V2_SUITE_NAME, testHomeNodeSurvivesEntryJson) {
     EXPECT_EQ(capiocl::engine::CapioCLEntry::fromJson(source.toJson()).home_node, "node01");
 }
 
+TEST(V2_SUITE_NAME, testCryptoEnvironmentIsResolvedAtRunTime) {
+    unsetenv("CAPIO_CL_TEST_KEY");
+    const auto engine = v2_test::parseGraph("  - secret:\n"
+                                            "      type: file\n"
+                                            "      storage:\n"
+                                            "        crypto:\n"
+                                            "          algorithm: aes-256\n"
+                                            "          block_size: 16384\n"
+                                            "          key: ${CAPIO_CL_TEST_KEY}\n");
+
+    EXPECT_EQ(engine->getCryptoConfig("secret").getBlockSize(), 16384);
+    EXPECT_EQ(engine->getCryptoConfig("secret").getRawKey(), "${CAPIO_CL_TEST_KEY}");
+    EXPECT_THROW(auto unused = engine->getCryptoConfig("secret").getKey(), std::invalid_argument);
+    EXPECT_FALSE(engine->getCryptoConfig("secret").hasLiteralKey());
+
+    setenv("CAPIO_CL_TEST_KEY", "s3cr3t-value", 1);
+    EXPECT_EQ(engine->getCryptoConfig("secret").getKey(), "s3cr3t-value");
+    setenv("CAPIO_CL_TEST_KEY", "rotated", 1);
+    EXPECT_EQ(engine->getCryptoConfig("secret").getKey(), "rotated");
+
+    // the reference is written as it is: the secret never reaches the file
+    const std::filesystem::path name("./v2_secret.yaml");
+    capiocl::serializer::Serializer::dump(*engine, name, false, capiocl::CAPIO_CL_VERSION::V2);
+    const auto content = v2_test::read(name);
+    EXPECT_NE(content.find("${CAPIO_CL_TEST_KEY}"), std::string::npos);
+    EXPECT_EQ(content.find("rotated"), std::string::npos);
+    const std::unique_ptr<capiocl::engine::Engine> parsed(parseConfiguration(name));
+    EXPECT_TRUE(*engine == *parsed);
+    std::filesystem::remove(name);
+
+    const auto entry = capiocl::engine::CapioCLEntry::fromJson([&] {
+        capiocl::engine::CapioCLEntry source;
+        source.crypto    = engine->getCryptoConfig("secret");
+        source.home_node = "node01";
+        return source.toJson();
+    }());
+    EXPECT_TRUE(entry.crypto == engine->getCryptoConfig("secret"));
+    EXPECT_EQ(entry.home_node, "node01");
+    unsetenv("CAPIO_CL_TEST_KEY");
+}
+
+TEST(V2_SUITE_NAME, testEnvironmentSyntax) {
+    setenv("CAPIO_CL_A", "1", 1);
+    setenv("CAPIO_CL_B", "${CAPIO_CL_A}", 1);
+    EXPECT_EQ(capiocl::environment::resolve("x-${CAPIO_CL_A}-${CAPIO_CL_B}$"),
+              "x-1-${CAPIO_CL_A}$");
+    for (const auto *input : {"${", "${}", "${1A}", "${A B}"}) {
+        EXPECT_THROW(capiocl::environment::validate(input), std::invalid_argument) << input;
+    }
+    unsetenv("CAPIO_CL_A");
+    unsetenv("CAPIO_CL_B");
+}
+
 TEST(V2_SUITE_NAME, testInvalidDocuments) {
     const std::vector<std::string> graphs = {
         "  - a: {}\n",
@@ -120,6 +179,11 @@ TEST(V2_SUITE_NAME, testInvalidDocuments) {
         "  - a: {type: file, streaming: {commit: on_file}}\n",
         "  - a: {type: dir, streaming: {commit: n_files}}\n",
         "  - a: {type: file, streaming: {commit: n_files, n_files: 2}}\n",
+        "  - a: {type: file, storage: {crypto: true}}\n",
+        "  - a: {type: file, storage: {crypto: {algorithm: aes-256}}}\n",
+        "  - a: {type: file, storage: {crypto: {block_size: 16}}}\n",
+        "  - a: {type: file, storage: {crypto: {algorithm: a, block_size: 0}}}\n",
+        "  - a: {type: file, storage: {crypto: {algorithm: a, block_size: 1, key: '${'}}}\n",
         "  - a: {type: file, unknown: 1}\n",
         "  - a: [unterminated\n",
         "  - a: {type: file}\n---\nversion: \"2.0\"\n",
@@ -148,6 +212,7 @@ TEST(V2_SUITE_NAME, testUnserializableEngine) {
                                                        capiocl::CAPIO_CL_VERSION::V2),
                  capiocl::serializer::SerializerException);
     EXPECT_FALSE(std::filesystem::exists("./v2_bad.yaml"));
+    EXPECT_THROW(capiocl::engine::CryptoConfig("aes-256", 0), std::invalid_argument);
 }
 
 TEST(V2_SUITE_NAME, testLegacyVersionsInYaml) {
@@ -158,6 +223,26 @@ TEST(V2_SUITE_NAME, testLegacyVersionsInYaml) {
     EXPECT_TRUE(engine->isConsumer("in", "app"));
     EXPECT_TRUE(engine->isProducer("out", "app"));
     std::filesystem::remove("./v1_1.yaml");
+}
+
+TEST(V2_SUITE_NAME, testLiteralKeyIsAcceptedWithWarning) {
+    const auto warning = std::string("written in clear text");
+    const auto parse   = [](const std::string &key) {
+        testing::internal::CaptureStdout();
+        const auto engine = v2_test::parseGraph(
+            "  - secret: {type: file, storage: {crypto: {algorithm: a, block_size: 8, key: '" +
+            key + "'}}}\n");
+        const auto output = testing::internal::GetCapturedStdout();
+        EXPECT_EQ(engine->getCryptoConfig("secret").getRawKey(), key);
+        return output;
+    };
+
+    for (const auto *key : {"hunter2", "prefix-${CAPIO_CL_KEY}"}) {
+        const auto output = parse(key);
+        EXPECT_NE(output.find(warning), std::string::npos) << output;
+        EXPECT_EQ(output.find("hunter2"), std::string::npos);
+    }
+    EXPECT_EQ(parse("${CAPIO_CL_KEY}").find(warning), std::string::npos);
 }
 
 TEST(V2_SUITE_NAME, testStreamingModeDefaultsAsInV1_1) {

@@ -288,6 +288,28 @@ std::string capiocl::engine::Engine::getHomeNodePolicy(const std::filesystem::pa
     return _capio_cl_entries.at(path).home_node;
 }
 
+void capiocl::engine::Engine::setCryptoConfig(const std::filesystem::path &path,
+                                              const CryptoConfig &crypto) {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return;
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    _capio_cl_entries.at(path).crypto = crypto;
+}
+
+capiocl::engine::CryptoConfig
+capiocl::engine::Engine::getCryptoConfig(const std::filesystem::path &path) const {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return {};
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    return _capio_cl_entries.at(path).crypto;
+}
+
 void capiocl::engine::Engine::setAlias(const std::string &name,
                                        const std::vector<std::filesystem::path> &paths) {
     START_LOG(calf_current_tid(), "call()");
@@ -1338,6 +1360,12 @@ capiocl::engine::CapioCLEntry capiocl::engine::CapioCLEntry::fromJson(const std:
     entry.excluded        = j.get_value_or<bool>("excluded", entry.excluded);
     entry.is_file         = j.get_value_or<bool>("is_file", entry.is_file);
     entry.home_node       = j.get_value_or<std::string>("home_node", entry.home_node);
+    if (j.contains("crypto")) {
+        const auto &crypto = j["crypto"];
+        entry.crypto       = CryptoConfig(crypto.get_value_or<std::string>("algorithm", ""),
+                                          crypto.get_value_or<long>("block_size", 0),
+                                          crypto.get_value_or<std::string>("key", ""));
+    }
 
     LOG("decoded entry producers=%zu consumers=%zu dependencies=%zu commit_rule=%s fire_rule=%s",
         entry.producers.size(), entry.consumers.size(), entry.file_dependencies.size(),
@@ -1369,6 +1397,13 @@ std::string capiocl::engine::CapioCLEntry::toJson() const {
     if (!home_node.empty()) {
         j["home_node"] = home_node;
     }
+    if (crypto.isEnabled()) {
+        jsoncons::json settings;
+        settings["algorithm"]  = crypto.getRawAlgorithm();
+        settings["block_size"] = crypto.getBlockSize();
+        settings["key"]        = crypto.getRawKey();
+        j["crypto"]            = settings;
+    }
 
     return j.to_string();
 }
@@ -1399,6 +1434,9 @@ capiocl::engine::CapioCLEntry &capiocl::engine::CapioCLEntry::operator+=(const C
     if (!rhs.home_node.empty()) {
         this->home_node = rhs.home_node;
     }
+    if (rhs.crypto.isEnabled()) {
+        this->crypto = rhs.crypto;
+    }
 
     return *this;
 }
@@ -1419,7 +1457,7 @@ bool capiocl::engine::CapioCLEntry::operator==(const CapioCLEntry &other) {
         this->directory_children_count != other.directory_children_count ||
         this->store_in_memory != other.store_in_memory ||
         this->enable_directory_count_update != other.enable_directory_count_update ||
-        this->home_node != other.home_node) {
+        this->home_node != other.home_node || this->crypto != other.crypto) {
         return false;
     }
 

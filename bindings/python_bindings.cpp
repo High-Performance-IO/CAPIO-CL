@@ -44,6 +44,20 @@ PYBIND11_MODULE(_py_capio_cl, m) {
     VERSION.attr("V1_1") = py::str(capiocl::CAPIO_CL_VERSION::V1_1);
     VERSION.attr("V2")   = py::str(capiocl::CAPIO_CL_VERSION::V2);
 
+    py::class_<capiocl::engine::CryptoConfig>(m, "CryptoConfig")
+        .def(py::init<>())
+        .def(py::init<const std::string &, long, const std::string &>(), py::arg("algorithm"),
+             py::arg("block_size") = capiocl::engine::CryptoConfig::DEFAULT_BLOCK_SIZE,
+             py::arg("key")        = "")
+        .def("isEnabled", &capiocl::engine::CryptoConfig::isEnabled)
+        .def("getAlgorithm", &capiocl::engine::CryptoConfig::getAlgorithm)
+        .def("getBlockSize", &capiocl::engine::CryptoConfig::getBlockSize)
+        .def("getKey", &capiocl::engine::CryptoConfig::getKey)
+        .def("getRawAlgorithm", &capiocl::engine::CryptoConfig::getRawAlgorithm)
+        .def("getRawKey", &capiocl::engine::CryptoConfig::getRawKey)
+        .def("hasLiteralKey", &capiocl::engine::CryptoConfig::hasLiteralKey)
+        .def(py::self == py::self);
+
     py::class_<capiocl::configuration::CapioClConfiguration>(m, "CapioClConfiguration")
         .def(py::init<>())
         .def(py::init<std::unordered_map<std::string, std::string>>(), py::arg("values"))
@@ -125,6 +139,9 @@ PYBIND11_MODULE(_py_capio_cl, m) {
         .def("setHomeNodePolicy", &capiocl::engine::Engine::setHomeNodePolicy, py::arg("path"),
              py::arg("policy"))
         .def("getHomeNodePolicy", &capiocl::engine::Engine::getHomeNodePolicy, py::arg("path"))
+        .def("setCryptoConfig", &capiocl::engine::Engine::setCryptoConfig, py::arg("path"),
+             py::arg("crypto"))
+        .def("getCryptoConfig", &capiocl::engine::Engine::getCryptoConfig, py::arg("path"))
         .def("setAlias", &capiocl::engine::Engine::setAlias, py::arg("name"), py::arg("paths"))
         .def("getAliases", &capiocl::engine::Engine::getAliases)
         .def("__str__", &capiocl::engine::Engine::print)
@@ -169,6 +186,7 @@ PYBIND11_MODULE(_py_capio_cl, m) {
         .def_readwrite("excluded", &capiocl::engine::CapioCLEntry::excluded)
         .def_readwrite("is_file", &capiocl::engine::CapioCLEntry::is_file)
         .def_readwrite("home_node", &capiocl::engine::CapioCLEntry::home_node)
+        .def_readwrite("crypto", &capiocl::engine::CapioCLEntry::crypto)
         .def_static("from_json", &capiocl::engine::CapioCLEntry::fromJson, py::arg("in"))
         .def("to_json", &capiocl::engine::CapioCLEntry::toJson);
 }

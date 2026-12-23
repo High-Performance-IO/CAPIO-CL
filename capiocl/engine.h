@@ -7,6 +7,7 @@
 
 #include "capiocl.hpp"
 #include "capiocl/api.h"
+#include "capiocl/crypto.h"
 #include "capiocl/monitor.h"
 #include "capiocl/serializer.h"
 
@@ -43,6 +44,8 @@ struct CapioCLEntry final {
     bool is_file                       = true;
     /// @brief Home node policy: empty if unset, "create", or the name of a node
     std::string home_node;
+    /// @brief Encryption settings
+    CryptoConfig crypto;
     // LCOV_EXCL_STOP
 
     /**
@@ -445,6 +448,17 @@ class Engine final {
 
     /// @brief Get the home node policy of a path, as configured
     std::string getHomeNodePolicy(const std::filesystem::path &path) const;
+
+    /**
+     * @brief Set the encryption settings of a path. A default constructed CryptoConfig disables
+     * encryption.
+     * @param path File path
+     * @param crypto Encryption settings
+     */
+    void setCryptoConfig(const std::filesystem::path &path, const CryptoConfig &crypto);
+
+    /// @brief Get the encryption settings of a path
+    CryptoConfig getCryptoConfig(const std::filesystem::path &path) const;
 
     /**
      * @brief Define a named group of paths. Aliases are expanded when parsing a configuration:

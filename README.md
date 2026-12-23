@@ -158,6 +158,36 @@ This assumes that all build dependencies not fetched by cmake are available.
 
 ---
 
+## Passing Secrets
+
+CAPIO-CL 2.0 documents can take the encryption key from the environment, with a `${NAME}` reference, so that the
+secret is never written in the file:
+
+```yaml
+storage:
+  crypto:
+    algorithm: aes-256
+    block_size: 4096
+    key: ${CAPIO_SECRET_KEY}
+```
+
+```json
+"storage": {
+  "crypto": {
+    "algorithm": "aes-256",
+    "block_size": 4096,
+    "key": "${CAPIO_SECRET_KEY}"
+  }
+}
+```
+
+The reference is resolved each time the key is read with `getCryptoConfig(path).getKey()`, which fails if the variable
+is not set. Serialized documents keep the reference. A key written in clear text is accepted with a warning. CAPIO-CL
+only provides the settings: encrypting the data is up to the runtime. See the
+[full rules](doxygen/syntax_v2.md).
+
+---
+
 ## Runtime TOML Configuration
 
 A document of any version can name its TOML file with the `configuration` key, for 2.0 too:

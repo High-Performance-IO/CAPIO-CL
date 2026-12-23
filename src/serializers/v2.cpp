@@ -94,6 +94,16 @@ jsoncons::ojson toRule(const capiocl::engine::CapioCLEntry &entry, const Aliases
     jsoncons::ojson storage = jsoncons::ojson::object();
     storage["media"]        = entry.store_in_memory ? "memory" : "fs";
     storage["permanent"]    = entry.permanent;
+    if (entry.crypto.isEnabled()) {
+        // environment references are written as they are: secrets never reach the file
+        jsoncons::ojson crypto = jsoncons::ojson::object();
+        crypto["algorithm"]    = entry.crypto.getRawAlgorithm();
+        crypto["block_size"]   = static_cast<int64_t>(entry.crypto.getBlockSize());
+        if (!entry.crypto.getRawKey().empty()) {
+            crypto["key"] = entry.crypto.getRawKey();
+        }
+        storage["crypto"] = std::move(crypto);
+    }
     if (!entry.home_node.empty()) {
         storage["home_node"] = entry.home_node;
     }

@@ -58,9 +58,27 @@ capiocl::serializer::Serializer::dump(engine, "legacy.json", false,
 ```
 
 The third argument, `compress`, replaces files of a directory that share the same rule with a
-wildcard. Versions 1.0 and 1.1 are always written as JSON, and cannot hold `aliases`
+wildcard. Versions 1.0 and 1.1 are always written as JSON, and cannot hold `aliases`, `crypto`
 or `home_node`. A capiocl::serializer::SerializerException is raised if the file cannot be
 written, or if the engine cannot be expressed in the requested version.
+
+## Encryption settings
+
+CAPIO-CL stores the settings: encrypting the data is up to the runtime.
+
+```cpp
+const auto crypto = engine->getCryptoConfig(path);
+if (crypto.isEnabled()) {
+    encrypt(crypto.getAlgorithm(), crypto.getBlockSize(), crypto.getKey());
+}
+
+engine->setCryptoConfig(path,
+                        capiocl::engine::CryptoConfig("aes-256", 4096, "${CAPIO_SECRET_KEY}"));
+```
+
+`getKey` and `getAlgorithm` resolve `${NAME}` references against the environment on each call,
+and throw `std::invalid_argument` (`ValueError` in Python) if a variable is not set. See
+[passing secrets](syntax_v2.md) for the reference syntax.
 
 ## Python
 
@@ -72,6 +90,7 @@ import py_capio_cl
 engine = py_capio_cl.Engine()
 engine.addProducer("out.dat", "writer")
 engine.setCommitRule("out.dat", py_capio_cl.commit_rules.ON_CLOSE)
+engine.setCryptoConfig("out.dat", py_capio_cl.CryptoConfig("aes-256", key="${CAPIO_SECRET_KEY}"))
 
 py_capio_cl.serialize(engine, "workflow.yaml")
 ```
