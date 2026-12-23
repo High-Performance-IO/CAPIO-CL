@@ -36,17 +36,15 @@ static std::tuple<int, sockaddr_in> outgoing_socket_multicast(const std::string 
     return {transmission_socket, addr};
 }
 
-static int incoming_socket_multicast(const std::string &address_ip, const int port,
-                                     sockaddr_in &addr, socklen_t &addrlen) {
+static int incoming_socket_multicast(const std::string &address_ip, const int port) {
     START_LOG(calf_current_tid(), "call()");
     constexpr int loopback   = 1; // enable reception of loopback messages
     constexpr int multi_bind = 1; // enable multiple sockets on same address
 
-    addr                 = {};
+    sockaddr_in addr     = {};
     addr.sin_family      = AF_INET;
     addr.sin_port        = htons(port);
     addr.sin_addr.s_addr = inet_addr(address_ip.c_str());
-    addrlen              = sizeof(addr);
 
     ip_mreq mreq              = {};
     mreq.imr_multiaddr.s_addr = inet_addr(address_ip.c_str());
@@ -73,7 +71,7 @@ static int incoming_socket_multicast(const std::string &address_ip, const int po
     }
 
     // Bind to port
-    if (bind(_socket, reinterpret_cast<sockaddr *>(&addr), addrlen) < 0) {
+    if (bind(_socket, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
         const int error = errno;
         LOG("multicast setup failed operation=bind address=%s port=%d errno=%d", address_ip.c_str(),
             port, error);
@@ -105,21 +103,29 @@ static int incoming_socket_multicast(const std::string &address_ip, const int po
     return _socket;
 }
 
+capiocl::monitor::MulticastMonitor::GroupSocket::~GroupSocket() {
+    if (descriptor >= 0) {
+        close(descriptor);
+    }
+}
+
+bool capiocl::monitor::MulticastMonitor::GroupSocket::join(const std::string &ip_addr,
+                                                           const int ip_port) {
+    START_LOG(calf_current_tid(), "call(ip_addr=%s, ip_port=%d)", ip_addr.c_str(), ip_port);
+    try {
+        descriptor = incoming_socket_multicast(ip_addr, ip_port);
+    } catch (const MonitorException &) {
+        return false;
+    }
+    return true;
+}
+
 void capiocl::monitor::MulticastMonitor::commit_listener(
     std::vector<std::string> &committed_files, std::mutex &lock,
     std::unordered_map<std::string, std::unordered_map<std::string, std::uint64_t>> &close_counts,
-    std::mutex &close_count_lock, const std::string &ip_addr, const int ip_port,
+    std::mutex &close_count_lock, const int socket, const std::string &ip_addr, const int ip_port,
     const std::atomic<bool> *terminate, Workflow &workflow) {
     START_LOG(calf_current_tid(), "call()");
-    sockaddr_in addr_in = {};
-    socklen_t addr_len  = {};
-    int socket;
-    try {
-        socket = incoming_socket_multicast(ip_addr, ip_port, addr_in, addr_len);
-    } catch (const MonitorException &) {
-        return;
-    }
-    const auto addr                         = reinterpret_cast<sockaddr *>(&addr_in);
     char incoming_message[MESSAGE_SIZE + 1] = {0};
 
     // Polling for non blocking
@@ -129,7 +135,6 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
 
     do {
         if (*terminate) {
-            close(socket);
             return;
         }
         bzero(incoming_message, sizeof(incoming_message));
@@ -140,8 +145,8 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
         }
 
         // LCOV_EXCL_START
-        const auto incoming_size = recvfrom(socket, incoming_message, sizeof(incoming_message),
-                                            MSG_DONTWAIT, addr, &addr_len);
+        const auto incoming_size =
+            recv(socket, incoming_message, sizeof(incoming_message), MSG_DONTWAIT);
         if (incoming_size < 0) {
             continue;
         }
@@ -222,7 +227,7 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
 }
 
 void capiocl::monitor::MulticastMonitor::home_node_listener(
-    std::unordered_map<std::string, std::string> &home_nodes, std::mutex &lock,
+    std::unordered_map<std::string, std::string> &home_nodes, std::mutex &lock, const int socket,
     const std::string &ip_addr, int ip_port, const std::atomic<bool> *terminate,
     Workflow &workflow) {
     START_LOG(calf_current_tid(), "call()");
@@ -230,21 +235,10 @@ void capiocl::monitor::MulticastMonitor::home_node_listener(
     gethostname(this_hostname, sizeof(this_hostname));
     this_hostname[sizeof(this_hostname) - 1] = '\0';
 
-    sockaddr_in addr_in = {};
-    socklen_t addr_len  = {};
-    int socket;
-    try {
-        socket = incoming_socket_multicast(ip_addr, ip_port, addr_in, addr_len);
-    } catch (const MonitorException &) {
-        return;
-    }
-
-    const auto addr                         = reinterpret_cast<sockaddr *>(&addr_in);
     char incoming_message[MESSAGE_SIZE + 1] = {0};
 
     do {
         if (*terminate) {
-            close(socket);
             return;
         }
         bzero(incoming_message, sizeof(incoming_message));
@@ -260,8 +254,8 @@ void capiocl::monitor::MulticastMonitor::home_node_listener(
         }
 
         // LCOV_EXCL_START
-        const auto incoming_size = recvfrom(socket, incoming_message, sizeof(incoming_message),
-                                            MSG_DONTWAIT, addr, &addr_len);
+        const auto incoming_size =
+            recv(socket, incoming_message, sizeof(incoming_message), MSG_DONTWAIT);
         if (incoming_size < 0) {
             continue;
         }
@@ -386,21 +380,35 @@ capiocl::monitor::MulticastMonitor::MulticastMonitor(
         MULTICAST_COMMIT_ADDR.c_str(), MULTICAST_COMMIT_PORT, MULTICAST_HOME_NODE_ADDR.c_str(),
         MULTICAST_HOME_NODE_PORT, MULTICAST_DELAY_MILLIS);
 
-    commit_thread =
-        std::thread(&commit_listener, std::ref(_committed_files), std::ref(committed_lock),
-                    std::ref(close_counts), std::ref(close_count_lock), MULTICAST_COMMIT_ADDR,
-                    MULTICAST_COMMIT_PORT, &this->terminate, std::ref(workflow));
+    // Join the groups before returning: from then on the system keeps the messages for the
+    // listeners, and an engine that asks at once gets its answer. Without a group, as on a host
+    // with no multicast, the monitor works with what this engine knows.
+    const bool commits_joined = commit_socket.join(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT);
+    const bool home_nodes_joined =
+        home_node_socket.join(MULTICAST_HOME_NODE_ADDR, MULTICAST_HOME_NODE_PORT);
 
-    home_node_thread = std::thread(&home_node_listener, std::ref(_home_nodes),
-                                   std::ref(home_node_lock), MULTICAST_HOME_NODE_ADDR,
-                                   MULTICAST_HOME_NODE_PORT, &this->terminate, std::ref(workflow));
+    if (commits_joined) {
+        commit_thread = std::thread(
+            &commit_listener, std::ref(_committed_files), std::ref(committed_lock),
+            std::ref(close_counts), std::ref(close_count_lock), commit_socket.descriptor,
+            MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, &this->terminate, std::ref(workflow));
+    }
+    if (home_nodes_joined) {
+        home_node_thread =
+            std::thread(&home_node_listener, std::ref(_home_nodes), std::ref(home_node_lock),
+                        home_node_socket.descriptor, MULTICAST_HOME_NODE_ADDR,
+                        MULTICAST_HOME_NODE_PORT, &this->terminate, std::ref(workflow));
+    }
 }
 
 capiocl::monitor::MulticastMonitor::~MulticastMonitor() {
     START_LOG(calf_current_tid(), "call()");
     terminate = true;
-    commit_thread.join();
-    home_node_thread.join();
+    for (auto *thread : {&commit_thread, &home_node_thread}) {
+        if (thread->joinable()) {
+            thread->join();
+        }
+    }
 }
 
 std::string capiocl::monitor::MulticastMonitor::Workflow::prefixOf(const std::string &name) {

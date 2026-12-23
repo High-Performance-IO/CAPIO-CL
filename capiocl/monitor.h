@@ -173,8 +173,23 @@ class MulticastMonitor final : public MonitorInterface {
 
     static constexpr int MESSAGE_SIZE = 2 + (2 * PATH_BUFFER_SIZE); ///< Max network message size.
 
+    /// @brief A socket that receives the messages of a multicast group, closed when destroyed
+    struct GroupSocket {
+        int descriptor = -1; ///< -1 if the group was not joined
+
+        GroupSocket()                               = default;
+        GroupSocket(const GroupSocket &)            = delete;
+        GroupSocket &operator=(const GroupSocket &) = delete;
+        ~GroupSocket();
+
+        /// @brief Join the group @p ip_addr on port @p ip_port, and tell whether that worked
+        bool join(const std::string &ip_addr, int ip_port);
+    };
+    GroupSocket commit_socket, home_node_socket;
+
     /**
-     * @brief Background threads used to listen for commit messages and for home nodes.
+     * @brief Background threads used to listen for commit messages and for home nodes. One whose
+     * group was not joined does not run.
      */
     std::thread commit_thread, home_node_thread;
 
@@ -232,6 +247,9 @@ class MulticastMonitor final : public MonitorInterface {
      *
      * @param committed_files Vector storing committed file paths.
      * @param lock Mutex protecting shared access to committed_files.
+     * @param close_counts Close counts of each path, by the engine that sent them.
+     * @param close_count_lock Mutex protecting shared access to close_counts.
+     * @param socket Socket that joined the group of the commits.
      * @param ip_addr Multicast commit listen address.
      * @param ip_port Multicast commit listen port.
      * @param terminate Atomic Boolean flag to terminate thread
@@ -241,8 +259,8 @@ class MulticastMonitor final : public MonitorInterface {
     commit_listener(std::vector<std::string> &committed_files, std::mutex &lock,
                     std::unordered_map<std::string, std::unordered_map<std::string, std::uint64_t>>
                         &close_counts,
-                    std::mutex &close_count_lock, const std::string &ip_addr, int ip_port,
-                    const std::atomic<bool> *terminate, Workflow &workflow);
+                    std::mutex &close_count_lock, int socket, const std::string &ip_addr,
+                    int ip_port, const std::atomic<bool> *terminate, Workflow &workflow);
 
     /**
      * @brief Background thread function to listen for commit messages.
@@ -253,14 +271,16 @@ class MulticastMonitor final : public MonitorInterface {
      *
      * @param home_nodes Vector storing committed file paths.
      * @param lock Mutex protecting shared access to committed_files.
+     * @param socket Socket that joined the group of the home nodes.
      * @param ip_addr Multicast home node listen address.
      * @param ip_port Multicast home node listen port.
      * @param terminate Atomic Boolean flag to terminate thread
      * @param workflow Workflow whose messages are accepted
      */
     static void home_node_listener(std::unordered_map<std::string, std::string> &home_nodes,
-                                   std::mutex &lock, const std::string &ip_addr, int ip_port,
-                                   const std::atomic<bool> *terminate, Workflow &workflow);
+                                   std::mutex &lock, int socket, const std::string &ip_addr,
+                                   int ip_port, const std::atomic<bool> *terminate,
+                                   Workflow &workflow);
 
   public:
     /**
