@@ -136,11 +136,13 @@ void configureFile(capiocl::engine::Engine &engine, const std::filesystem::path 
         engine.setFileDeps(path, dependencies);
     }
 }
-/// An engine of workflow @p name that has only the multicast monitor
+/// An engine of workflow @p name that has only the multicast monitor, which had the time to join
+/// the multicast groups: before that, it receives no answer
 std::unique_ptr<capiocl::engine::Engine> multicastEngine(const std::string &name) {
     auto engine = std::make_unique<capiocl::engine::Engine>(false);
     engine->setWorkflowName(name);
     useMulticastMonitor(*engine);
+    usleep(100000);
     return engine;
 }
 } // namespace
