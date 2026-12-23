@@ -232,6 +232,10 @@ and are ignored by CAPIO-CL. When parsing a user-provided configuration, omitted
 `CapioClConfiguration.loadDefaults()` use the built-in configuration, which enables both monitors. Set both values
 explicitly in deployed TOML files to avoid ambiguity.
 
+Engines exchange commits, close counts and home nodes only with engines of the same workflow name. Two runs of one
+workflow at the same time need different names (`capiocl.workflow_name`), or different multicast groups or ports. All
+the engines of a workflow must have the same version of CAPIO-CL: versions up to 2.2.0 send messages without the name.
+
 TOML booleans must be unquoted `true` or `false`, and ports/delays must be integers. Relative `capiocl.config_path`,
 `capiocl.resolve_path`, and `capiocl.monitor.filesystem.metadata_dir` values are interpreted from the process working
 directory. Unknown keys are retained but ignored by CAPIO-CL.

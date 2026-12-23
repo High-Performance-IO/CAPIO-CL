@@ -54,6 +54,14 @@ bool capiocl::monitor::Monitor::increaseCloseCount(const std::filesystem::path &
     return reached;
 }
 
+void capiocl::monitor::Monitor::setWorkflowName(const std::string &name) const {
+    START_LOG(calf_current_tid(), "call(name=%s)", name.c_str());
+    const std::shared_lock lock(interfaces_mutex);
+    for (const auto &interface : interfaces) {
+        interface->setWorkflowName(name);
+    }
+}
+
 void capiocl::monitor::Monitor::registerMonitorBackend(const MonitorInterface *interface) {
     START_LOG(calf_current_tid(), "call()");
     const std::unique_lock lock(interfaces_mutex);

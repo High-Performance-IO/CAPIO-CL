@@ -1117,6 +1117,7 @@ void capiocl::engine::Engine::setWorkflowName(const std::string &name) {
         LOG("changing workflow name old=%s new=%s", this->workflow_name.c_str(), name.c_str());
     }
     this->workflow_name = name;
+    monitor.setWorkflowName(name);
 }
 
 const std::string &capiocl::engine::Engine::getWorkflowName() const {
@@ -1250,7 +1251,7 @@ void capiocl::engine::Engine::configureMonitorBackends() {
         multicast_monitor_enabled.c_str());
 
     if (multicast_monitor_enabled == "true") {
-        monitor.registerMonitorBackend(new monitor::MulticastMonitor(configuration));
+        monitor.registerMonitorBackend(new monitor::MulticastMonitor(configuration, workflow_name));
         LOG("registered monitor backend=multicast");
     } else {
         LOG("skipped monitor backend=multicast reason=disabled");
@@ -1277,7 +1278,7 @@ void capiocl::engine::Engine::useDefaultConfiguration() {
     configuration.loadDefaults();
 
     // TODO: add a vector with registered instances of backends to avoid multiple instantiations
-    monitor.registerMonitorBackend(new monitor::MulticastMonitor(configuration));
+    monitor.registerMonitorBackend(new monitor::MulticastMonitor(configuration, workflow_name));
     monitor.registerMonitorBackend(new monitor::FileSystemMonitor(configuration));
     filesystem_monitor_registered = true;
     LOG("loaded default configuration monitor_backends=multicast,filesystem");

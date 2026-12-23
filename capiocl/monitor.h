@@ -128,6 +128,15 @@ class MonitorInterface {
      * @return the home node responsible for the given path
      */
     virtual std::string getHomeNode(const std::filesystem::path &path) const;
+
+    /**
+     * @brief Set the name of the workflow that the engine works on.
+     *
+     * Does nothing by default: only for the backends that share a channel with other workflows.
+     *
+     * @param name name of the workflow
+     */
+    virtual void setWorkflowName(const std::string &name) const;
 };
 
 /**
@@ -141,6 +150,26 @@ class MonitorInterface {
  * the network to update the internal commit list.
  */
 class MulticastMonitor final : public MonitorInterface {
+
+    /**
+     * @brief The workflow whose messages are sent and accepted.
+     *
+     * Engines of any workflow may use the same multicast groups. Each message is
+     * "<command> <size of the name>:<name> <payload>", and those of other workflows are discarded.
+     * The size tells where the name ends, whatever it contains.
+     */
+    struct Workflow {
+        std::string prefix; ///< What the messages have between the command and the payload
+        /// Held by a listener while it handles a message, so that nothing of the old workflow is
+        /// recorded after a change
+        std::shared_mutex mutex;
+
+        /// @brief The prefix of the messages of workflow @p name
+        static std::string prefixOf(const std::string &name);
+        /// @brief A copy of the prefix, which may change
+        std::string current();
+    };
+    mutable Workflow workflow;
 
     static constexpr int MESSAGE_SIZE = 2 + (2 * PATH_BUFFER_SIZE); ///< Max network message size.
 
@@ -206,13 +235,14 @@ class MulticastMonitor final : public MonitorInterface {
      * @param ip_addr Multicast commit listen address.
      * @param ip_port Multicast commit listen port.
      * @param terminate Atomic Boolean flag to terminate thread
+     * @param workflow Workflow whose messages are accepted
      */
     static void
     commit_listener(std::vector<std::string> &committed_files, std::mutex &lock,
                     std::unordered_map<std::string, std::unordered_map<std::string, std::uint64_t>>
                         &close_counts,
                     std::mutex &close_count_lock, const std::string &ip_addr, int ip_port,
-                    const std::atomic<bool> *terminate);
+                    const std::atomic<bool> *terminate, Workflow &workflow);
 
     /**
      * @brief Background thread function to listen for commit messages.
@@ -226,23 +256,29 @@ class MulticastMonitor final : public MonitorInterface {
      * @param ip_addr Multicast home node listen address.
      * @param ip_port Multicast home node listen port.
      * @param terminate Atomic Boolean flag to terminate thread
+     * @param workflow Workflow whose messages are accepted
      */
     static void home_node_listener(std::unordered_map<std::string, std::string> &home_nodes,
                                    std::mutex &lock, const std::string &ip_addr, int ip_port,
-                                   const std::atomic<bool> *terminate);
+                                   const std::atomic<bool> *terminate, Workflow &workflow);
 
   public:
     /**
      * @brief Construct a multicast-based monitor.
      *
      *@param config const reference to CAPIO-CL configuration
+     *@param workflow_name name of the workflow: the monitor ignores the messages of other ones
      */
-    MulticastMonitor(const capiocl::configuration::CapioClConfiguration &config);
+    explicit MulticastMonitor(const capiocl::configuration::CapioClConfiguration &config,
+                              const std::string &workflow_name = CAPIO_CL_DEFAULT_WF_NAME);
 
     /**
      * @brief Destructor; stops listener thread and cleans resources.
      */
     ~MulticastMonitor() override;
+
+    /// @brief Follow another workflow, and forget what is known of the files of the previous one
+    void setWorkflowName(const std::string &name) const override;
 
     bool isCommitted(const std::filesystem::path &path) const override;
     void setCommitted(const std::filesystem::path &path) const override;
@@ -360,6 +396,12 @@ class Monitor {
 
     /// @brief Record a close independently in every counter-capable backend.
     [[nodiscard]] bool increaseCloseCount(const std::filesystem::path &path, long threshold) const;
+
+    /**
+     * Tell all registered backends the name of the workflow
+     * @param name
+     */
+    void setWorkflowName(const std::string &name) const;
 
     /**
      * Add a new backend for monitor. Must be a derived class from MonitorInterface
