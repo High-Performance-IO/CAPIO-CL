@@ -136,25 +136,14 @@ jobs:
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  build-documentation:
-    name: "Build Doxygen documentation"
-    runs-on: ubuntu-latest
+  documentation:
+    name: "Check the Doxygen comments"
     needs: upload-to-codecov
-    steps:
-      - uses: actions/checkout@v7
-      - name: "Install packages"
-        run: |
-          sudo apt update
-          sudo apt install make graphviz wget
-      - name: "Install Doxygen 1.14.0"
-        run: |
-          wget https://www.doxygen.nl/files/doxygen-1.14.0.linux.bin.tar.gz
-          tar -xzf doxygen-1.14.0.linux.bin.tar.gz
-          sudo mv doxygen-1.14.0/bin/doxygen /usr/local/bin/doxygen
-          doxygen --version
-      - name: "Run Doxygen"
-        working-directory: doxygen
-        run: make
+    permissions:
+      contents: read
+    uses: High-Performance-IO/capio-tools/.github/workflows/check-comments.yml@master
+    with:
+      component: capiocl
 
   codespell-check:
     name: "Check codespell conformance"

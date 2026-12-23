@@ -203,6 +203,8 @@ class MulticastMonitor final : public MonitorInterface {
      *
      * @param committed_files Vector storing committed file paths.
      * @param lock Mutex protecting shared access to committed_files.
+     * @param close_counts Closes counted for each path and each sender.
+     * @param close_count_lock Mutex protecting shared access to close_counts.
      * @param ip_addr Multicast commit listen address.
      * @param ip_port Multicast commit listen port.
      * @param terminate Atomic Boolean flag to terminate thread
