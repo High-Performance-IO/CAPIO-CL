@@ -105,6 +105,11 @@ void useMulticastMonitor(capiocl::engine::Engine &engine) {
     engine.loadConfiguration("/tmp/capio_cl_tomls/runtime_multicast_only.toml");
 }
 
+/// What the messages of the default workflow have between the command and the payload
+const std::string DEFAULT_WORKFLOW =
+    std::to_string(std::string(capiocl::CAPIO_CL_DEFAULT_WF_NAME).size()) + ":" +
+    capiocl::CAPIO_CL_DEFAULT_WF_NAME + " ";
+
 void sendMulticastCount(const std::string &message) {
     const int socket_fd = socket(AF_INET, SOCK_DGRAM, 0);
     ASSERT_NE(socket_fd, -1);
@@ -130,6 +135,13 @@ void configureFile(capiocl::engine::Engine &engine, const std::filesystem::path 
     if (!dependencies.empty()) {
         engine.setFileDeps(path, dependencies);
     }
+}
+/// An engine of workflow @p name that has only the multicast monitor
+std::unique_ptr<capiocl::engine::Engine> multicastEngine(const std::string &name) {
+    auto engine = std::make_unique<capiocl::engine::Engine>(false);
+    engine->setWorkflowName(name);
+    useMulticastMonitor(*engine);
+    return engine;
 }
 } // namespace
 
@@ -263,8 +275,8 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, multicastSnapshotsMergeByMaximum) {
     configureClose(engine, path, 6);
     usleep(50000);
     const auto normalized = std::filesystem::absolute(path).lexically_normal().string();
-    sendMulticastCount("C injected 5 " + normalized);
-    sendMulticastCount("C injected 2 " + normalized);
+    sendMulticastCount("C " + DEFAULT_WORKFLOW + "injected 5 " + normalized);
+    sendMulticastCount("C " + DEFAULT_WORKFLOW + "injected 2 " + normalized);
 
     EXPECT_TRUE(engine.increaseCloseCount(path));
 }
@@ -278,13 +290,13 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, multicastRejectsMalformedAndOversizedMessages) {
     configureClose(engine, path, 2);
     usleep(50000);
 
-    sendMulticastCount("!" + normalized);
-    sendMulticastCount("C injected 18446744073709551616 " + normalized);
-    sendMulticastCount("C injected 1junk " + normalized);
+    sendMulticastCount("!" + DEFAULT_WORKFLOW + normalized);
+    sendMulticastCount("C " + DEFAULT_WORKFLOW + "injected 18446744073709551616 " + normalized);
+    sendMulticastCount("C " + DEFAULT_WORKFLOW + "injected 1junk " + normalized);
     EXPECT_FALSE(engine.increaseCloseCount(path));
 
     const std::string oversized_path = "/" + std::string(8191, 'x');
-    sendMulticastCount("! " + oversized_path + "x");
+    sendMulticastCount("! " + DEFAULT_WORKFLOW + oversized_path + "x");
     EXPECT_FALSE(engine.isCommitted(oversized_path));
 }
 
@@ -323,6 +335,65 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, multicastConcurrentClosesReconcile) {
 
     EXPECT_TRUE(first_result || second_result);
     EXPECT_TRUE(first.isCommitted(path));
+}
+
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastCommitsStayInTheirWorkflow) {
+    const auto path   = std::filesystem::path("/workflows/stream.dat");
+    // One name is the start of the other, and has a space as the messages do
+    const auto writer = multicastEngine("wf"), reader = multicastEngine("wf"),
+               other = multicastEngine("wf /workflows");
+    usleep(50000);
+    writer->setCommitted(path);
+
+    EXPECT_TRUE(reader->isCommitted(path));
+    EXPECT_FALSE(other->isCommitted(path));
+    // Neither from an answer to a query, for an engine that starts later
+    EXPECT_FALSE(multicastEngine("late")->isCommitted(path));
+    EXPECT_TRUE(multicastEngine("wf")->isCommitted(path));
+}
+
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastCloseCountsStayInTheirWorkflow) {
+    const auto path  = std::filesystem::path("/workflows/counted.dat");
+    const auto first = multicastEngine("wf"), other = multicastEngine("other"),
+               second = multicastEngine("wf");
+    for (const auto *engine : {&first, &other, &second}) {
+        configureClose(**engine, path, 2);
+    }
+
+    EXPECT_FALSE(first->increaseCloseCount(path));
+    EXPECT_FALSE(other->increaseCloseCount(path));
+    EXPECT_TRUE(second->increaseCloseCount(path));
+    EXPECT_FALSE(other->isCommitted(path));
+}
+
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastHomeNodesStayInTheirWorkflow) {
+    const auto path   = std::filesystem::path("/workflows/home.dat");
+    const auto writer = multicastEngine("wf"), reader = multicastEngine("wf"),
+               other = multicastEngine("other");
+    usleep(50000);
+    writer->setHomeNode(path);
+
+    EXPECT_EQ(reader->getHomeNode(path).size(), 1);
+    EXPECT_TRUE(other->getHomeNode(path).empty());
+}
+
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastFollowsTheNameOfTheWorkflow) {
+    const auto path   = std::filesystem::path("/workflows/renamed.dat");
+    const auto before = multicastEngine("before"), after = multicastEngine("after");
+    const auto engine = multicastEngine("before");
+    usleep(50000);
+    before->setCommitted(path);
+    before->setHomeNode(path);
+    EXPECT_TRUE(engine->isCommitted(path));
+
+    engine->setWorkflowName("before"); // the same: nothing changes
+    EXPECT_TRUE(engine->isCommitted(path));
+    // What it knew was about the files of the other workflow
+    engine->setWorkflowName("after");
+    EXPECT_FALSE(engine->isCommitted(path));
+    EXPECT_TRUE(engine->getHomeNode(path).empty());
+    after->setCommitted(path);
+    EXPECT_TRUE(engine->isCommitted(path));
 }
 
 TEST(RUNTIME_COMMIT_SUITE_NAME, mixedBackendsDoNotDoubleCount) {

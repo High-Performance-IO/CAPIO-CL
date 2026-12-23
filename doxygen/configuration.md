@@ -107,6 +107,12 @@ the workflow run. CAPIO-CL creates and owns a `capiocl` subdirectory in it. Prod
 several processes or nodes must share it through a storage with coherent atomic exclusive file
 creation, rename and unlink.
 
+## Multicast
+
+Engines exchange commits, close counts and home nodes only with engines of the same workflow name. Two runs of one
+workflow at the same time need different names (`capiocl.workflow_name`), or different multicast groups or ports. All
+the engines of a workflow must have the same version of CAPIO-CL: versions up to 2.2.0 send messages without the name.
+
 ## Virtual paths
 
 When `capiocl.monitor.filesystem.root` is set, the paths given to the filesystem monitor are

@@ -109,7 +109,7 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
     std::vector<std::string> &committed_files, std::mutex &lock,
     std::unordered_map<std::string, std::unordered_map<std::string, std::uint64_t>> &close_counts,
     std::mutex &close_count_lock, const std::string &ip_addr, const int ip_port,
-    const std::atomic<bool> *terminate) {
+    const std::atomic<bool> *terminate, Workflow &workflow) {
     START_LOG(calf_current_tid(), "call()");
     sockaddr_in addr_in = {};
     socklen_t addr_len  = {};
@@ -156,7 +156,12 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
         if (msg.size() < 3 || msg[1] != ' ') {
             continue;
         }
-        const auto path = msg.substr(2);
+        const std::shared_lock workflow_guard(workflow.mutex);
+        const auto &prefix = workflow.prefix;
+        if (msg.compare(2, prefix.size(), prefix) != 0) {
+            continue; // of another workflow
+        }
+        const auto path = msg.substr(2 + prefix.size());
 
         if (const char command = incoming_message[0]; command == SET) {
             // Received an advert for a committed file
@@ -171,12 +176,12 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
             std::lock_guard lg(lock);
             if (std::find(committed_files.begin(), committed_files.end(), path) !=
                 committed_files.end()) {
-                _send_message(ip_addr, ip_port, path, SET);
+                _send_message(ip_addr, ip_port, prefix + path, SET);
             }
         } else if (command == COUNT_SET) {
             const auto origin_end = path.find(' ');
-            const auto count_end  = origin_end == std::string::npos ? std::string::npos
-                                                                    : path.find(' ', origin_end + 1);
+            const auto count_end = origin_end == std::string::npos ? std::string::npos
+                                                                   : path.find(' ', origin_end + 1);
             if (origin_end == 0 || count_end == std::string::npos || count_end == origin_end + 1 ||
                 count_end + 1 >= path.size()) {
                 continue;
@@ -209,7 +214,8 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
             }
             for (const auto &[origin, count] : snapshots) {
                 _send_message(ip_addr, ip_port,
-                              origin + " " + std::to_string(count) + " " + count_path, COUNT_SET);
+                              prefix + origin + " " + std::to_string(count) + " " + count_path,
+                              COUNT_SET);
             }
         }
     } while (true);
@@ -217,7 +223,8 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
 
 void capiocl::monitor::MulticastMonitor::home_node_listener(
     std::unordered_map<std::string, std::string> &home_nodes, std::mutex &lock,
-    const std::string &ip_addr, int ip_port, const std::atomic<bool> *terminate) {
+    const std::string &ip_addr, int ip_port, const std::atomic<bool> *terminate,
+    Workflow &workflow) {
     START_LOG(calf_current_tid(), "call()");
     char this_hostname[HOSTNAME_BUFFER_SIZE] = {};
     gethostname(this_hostname, sizeof(this_hostname));
@@ -269,6 +276,13 @@ void capiocl::monitor::MulticastMonitor::home_node_listener(
         if (incoming_message_str.size() < 3 || incoming_message_str[1] != ' ') {
             continue;
         }
+        const std::shared_lock workflow_guard(workflow.mutex);
+        const auto &prefix = workflow.prefix;
+        if (incoming_message_str.compare(2, prefix.size(), prefix) != 0) {
+            continue; // of another workflow
+        }
+        incoming_message_str.erase(2, prefix.size());
+
         std::vector<std::string> tokens;
         size_t start = 0, end = incoming_message_str.find(' ');
 
@@ -311,7 +325,7 @@ void capiocl::monitor::MulticastMonitor::home_node_listener(
                 continue;
             }
             if (home_nodes[path] == this_hostname) {
-                _send_message(ip_addr, ip_port, path + " " + this_hostname, SET);
+                _send_message(ip_addr, ip_port, prefix + path + " " + this_hostname, SET);
             }
         }
     } while (true);
@@ -341,8 +355,9 @@ void capiocl::monitor::MulticastMonitor::_send_message(const std::string &ip_add
 }
 
 capiocl::monitor::MulticastMonitor::MulticastMonitor(
-    const configuration::CapioClConfiguration &config) {
+    const configuration::CapioClConfiguration &config, const std::string &workflow_name) {
     START_LOG(calf_current_tid(), "call()");
+    workflow.prefix = Workflow::prefixOf(workflow_name);
     config.getParameter("capiocl.monitor.mcast.commit.ip", &MULTICAST_COMMIT_ADDR,
                         configuration::defaults::DEFAULT_MONITOR_MCAST_IP.v);
 
@@ -374,11 +389,11 @@ capiocl::monitor::MulticastMonitor::MulticastMonitor(
     commit_thread =
         std::thread(&commit_listener, std::ref(_committed_files), std::ref(committed_lock),
                     std::ref(close_counts), std::ref(close_count_lock), MULTICAST_COMMIT_ADDR,
-                    MULTICAST_COMMIT_PORT, &this->terminate);
+                    MULTICAST_COMMIT_PORT, &this->terminate, std::ref(workflow));
 
-    home_node_thread =
-        std::thread(&home_node_listener, std::ref(_home_nodes), std::ref(home_node_lock),
-                    MULTICAST_HOME_NODE_ADDR, MULTICAST_HOME_NODE_PORT, &this->terminate);
+    home_node_thread = std::thread(&home_node_listener, std::ref(_home_nodes),
+                                   std::ref(home_node_lock), MULTICAST_HOME_NODE_ADDR,
+                                   MULTICAST_HOME_NODE_PORT, &this->terminate, std::ref(workflow));
 }
 
 capiocl::monitor::MulticastMonitor::~MulticastMonitor() {
@@ -386,6 +401,29 @@ capiocl::monitor::MulticastMonitor::~MulticastMonitor() {
     terminate = true;
     commit_thread.join();
     home_node_thread.join();
+}
+
+std::string capiocl::monitor::MulticastMonitor::Workflow::prefixOf(const std::string &name) {
+    return std::to_string(name.size()) + ":" + name + " ";
+}
+
+std::string capiocl::monitor::MulticastMonitor::Workflow::current() {
+    const std::shared_lock guard(mutex);
+    return prefix;
+}
+
+void capiocl::monitor::MulticastMonitor::setWorkflowName(const std::string &name) const {
+    START_LOG(calf_current_tid(), "call(name=%s)", name.c_str());
+    const std::unique_lock guard(workflow.mutex);
+    auto prefix = Workflow::prefixOf(name);
+    if (prefix == workflow.prefix) {
+        return;
+    }
+    workflow.prefix = std::move(prefix);
+    const std::scoped_lock state_guard(committed_lock, close_count_lock, home_node_lock);
+    _committed_files.clear();
+    close_counts.clear();
+    _home_nodes.clear();
 }
 
 bool capiocl::monitor::MulticastMonitor::isCommitted(const std::filesystem::path &path) const {
@@ -398,7 +436,8 @@ bool capiocl::monitor::MulticastMonitor::isCommitted(const std::filesystem::path
         }
     }
 
-    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, path, GET);
+    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, workflow.current() + path.string(),
+                  GET);
     std::this_thread::sleep_for(std::chrono::milliseconds(MULTICAST_DELAY_MILLIS));
     {
         const std::lock_guard lg(committed_lock);
@@ -440,13 +479,15 @@ capiocl::monitor::MulticastMonitor::increaseCloseCount(const std::filesystem::pa
         threshold_reached = reached();
     }
     _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT,
-                  close_count_origin + " " + std::to_string(snapshot) + " " + normalized,
+                  workflow.current() + close_count_origin + " " + std::to_string(snapshot) + " " +
+                      normalized,
                   COUNT_SET);
     if (threshold_reached) {
         return true;
     }
 
-    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, normalized, COUNT_GET);
+    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, workflow.current() + normalized,
+                  COUNT_GET);
     std::this_thread::sleep_for(std::chrono::milliseconds(MULTICAST_DELAY_MILLIS));
     std::lock_guard guard(close_count_lock);
     return reached();
@@ -454,7 +495,8 @@ capiocl::monitor::MulticastMonitor::increaseCloseCount(const std::filesystem::pa
 
 void capiocl::monitor::MulticastMonitor::setCommitted(const std::filesystem::path &path) const {
     START_LOG(calf_current_tid(), "call()");
-    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, std::filesystem::path(path), SET);
+    _send_message(MULTICAST_COMMIT_ADDR, MULTICAST_COMMIT_PORT, workflow.current() + path.string(),
+                  SET);
     std::lock_guard lg(committed_lock);
     const auto position = std::find(_committed_files.begin(), _committed_files.end(), path);
     if (position == _committed_files.end()) {
@@ -464,7 +506,7 @@ void capiocl::monitor::MulticastMonitor::setCommitted(const std::filesystem::pat
 
 void capiocl::monitor::MulticastMonitor::setHomeNode(const std::filesystem::path &path) const {
     START_LOG(calf_current_tid(), "call()");
-    const std::string message = path.string() + " " + _hostname;
+    const std::string message = workflow.current() + path.string() + " " + _hostname;
     _send_message(MULTICAST_HOME_NODE_ADDR, MULTICAST_HOME_NODE_PORT, message, SET);
 
     std::lock_guard lg(home_node_lock);
@@ -481,7 +523,8 @@ capiocl::monitor::MulticastMonitor::getHomeNode(const std::filesystem::path &pat
         }
     }
 
-    _send_message(MULTICAST_HOME_NODE_ADDR, MULTICAST_HOME_NODE_PORT, path.string(), GET);
+    _send_message(MULTICAST_HOME_NODE_ADDR, MULTICAST_HOME_NODE_PORT,
+                  workflow.current() + path.string(), GET);
     std::this_thread::sleep_for(std::chrono::milliseconds(MULTICAST_DELAY_MILLIS));
 
     const std::lock_guard lg(home_node_lock);
