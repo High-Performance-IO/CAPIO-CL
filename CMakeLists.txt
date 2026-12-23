@@ -287,7 +287,14 @@ endif (BUILD_UTILS)
 #####################################
 # set CALF logger component name
 #####################################
-calf_enable_log(libcapio_cl $<IF:$<CONFIG:Debug>,ON,OFF>)
+# calf_enable_log tests its argument when CMake configures: a generator expression, not evaluated
+# yet, is a non-empty string, and would turn the log on in every build type
+set(_CAPIO_CL_LOG OFF)
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_CAPIO_CL_LOG ON)
+endif ()
+calf_enable_log(libcapio_cl ${_CAPIO_CL_LOG})
+unset(_CAPIO_CL_LOG)
 calf_set_component(libcapio_cl "capiocl")
 calf_set_default_log_dir(libcapio_cl "./capiocl_logs")
 # calf_enable_log already links calf::protobuf when logging is active in Debug.
