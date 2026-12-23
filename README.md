@@ -78,8 +78,8 @@ int main() {
 
 ## Documentation
 
-- [User guide](https://capio.hpc4ai.it/docs/capiocl_user.html): the language, its semantics, and the runtime configuration
-- [Developer guide](https://capio.hpc4ai.it/docs/capiocl_developer.html): CMake options, use in another project, C++ and Python interfaces
+- [User guide](https://capio.hpc4ai.it/docs/capiocl/capiocl_user.html): the language, its semantics, and the runtime configuration
+- [Developer guide](https://capio.hpc4ai.it/docs/capiocl/capiocl_developer.html): CMake options, use in another project, C++ and Python interfaces
 
 The pages are in [capio-tools](https://github.com/High-Performance-IO/capio-tools/tree/master/manual/capiocl), which also
 has an editor of CAPIO-CL documents.

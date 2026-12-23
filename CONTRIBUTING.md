@@ -65,7 +65,7 @@ Please ensure that the following checklist is fulfilled:
 
 ## Documentation, Examples & Tests
 
-- Documentation is in the [manual](https://capio.hpc4ai.it/docs/capiocl_user.html), whose pages are in
+- Documentation is in the [manual](https://capio.hpc4ai.it/docs/capiocl/capiocl_user.html), whose pages are in
   [capio-tools](https://github.com/High-Performance-IO/capio-tools/tree/master/manual/capiocl).
 - Examples and usage snippets should be updated alongside any API changes.
 - Tests (C++ or Python) should accompany new features or changed behavior — aim for coverage and clarity.

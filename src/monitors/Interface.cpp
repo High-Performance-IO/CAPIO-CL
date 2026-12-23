@@ -39,3 +39,8 @@ capiocl::monitor::MonitorInterface::getHomeNode(const std::filesystem::path &pat
     msg += path.string();
     throw MonitorException(msg);
 }
+
+void capiocl::monitor::MonitorInterface::setWorkflowName(
+    [[maybe_unused]] const std::string &name) const {
+    START_LOG(calf_current_tid(), "call(name=%s)", name.c_str());
+}
