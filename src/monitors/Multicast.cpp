@@ -180,8 +180,8 @@ void capiocl::monitor::MulticastMonitor::commit_listener(
             }
         } else if (command == COUNT_SET) {
             const auto origin_end = path.find(' ');
-            const auto count_end = origin_end == std::string::npos ? std::string::npos
-                                                                   : path.find(' ', origin_end + 1);
+            const auto count_end  = origin_end == std::string::npos ? std::string::npos
+                                                                    : path.find(' ', origin_end + 1);
             if (origin_end == 0 || count_end == std::string::npos || count_end == origin_end + 1 ||
                 count_end + 1 >= path.size()) {
                 continue;
