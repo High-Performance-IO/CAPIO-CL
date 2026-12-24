@@ -136,13 +136,11 @@ void configureFile(capiocl::engine::Engine &engine, const std::filesystem::path 
         engine.setFileDeps(path, dependencies);
     }
 }
-/// An engine of workflow @p name that has only the multicast monitor, which had the time to join
-/// the multicast groups: before that, it receives no answer
+/// An engine of workflow @p name that has only the multicast monitor
 std::unique_ptr<capiocl::engine::Engine> multicastEngine(const std::string &name) {
     auto engine = std::make_unique<capiocl::engine::Engine>(false);
     engine->setWorkflowName(name);
     useMulticastMonitor(*engine);
-    usleep(100000);
     return engine;
 }
 } // namespace
@@ -366,6 +364,44 @@ TEST(RUNTIME_COMMIT_SUITE_NAME, multicastCloseCountsStayInTheirWorkflow) {
     EXPECT_FALSE(other->increaseCloseCount(path));
     EXPECT_TRUE(second->increaseCloseCount(path));
     EXPECT_FALSE(other->isCommitted(path));
+}
+
+/// An engine has joined the multicast groups when its constructor returns, so what it asks at once
+/// is answered. The turns make a late join likely to be seen.
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastNewEngineGetsTheAnswers) {
+    const auto peer = multicastEngine("wf");
+    for (int turn = 0; turn < 5; ++turn) {
+        const std::string name = "/workflows/early-" + std::to_string(turn);
+        peer->setCommitted(name + ".committed");
+        peer->setHomeNode(name + ".home");
+        configureClose(*peer, name + ".counted", 2);
+        EXPECT_FALSE(peer->increaseCloseCount(name + ".counted"));
+
+        EXPECT_TRUE(multicastEngine("wf")->isCommitted(name + ".committed"));
+        EXPECT_EQ(multicastEngine("wf")->getHomeNode(name + ".home").size(), 1);
+        const auto closer = multicastEngine("wf");
+        configureClose(*closer, name + ".counted", 2);
+        EXPECT_TRUE(closer->increaseCloseCount(name + ".counted"));
+    }
+}
+
+/// Without its groups, a monitor still knows what its own engine did. The address is not of a
+/// group, so joining it fails, as any address does on a host with no multicast.
+TEST(RUNTIME_COMMIT_SUITE_NAME, multicastWithoutGroupsKeepsItsOwnState) {
+    RuntimeTestScope scope;
+    const auto toml = scope.file("no-groups.toml");
+    std::ofstream(toml) << "[capiocl.monitor.mcast]\nenabled = \"true\"\ndelay_ms = 10\n"
+                        << "commit.ip = \"127.0.0.1\"\ncommit.port = 12399\n"
+                        << "homenode.ip = \"127.0.0.1\"\nhomenode.port = 12398\n"
+                        << "[capiocl.monitor.filesystem]\nenabled = \"false\"\n";
+    capiocl::engine::Engine engine(false);
+    engine.loadConfiguration(toml.string());
+
+    EXPECT_FALSE(engine.isCommitted("/workflows/alone.dat"));
+    engine.setCommitted("/workflows/alone.dat");
+    engine.setHomeNode("/workflows/alone.dat");
+    EXPECT_TRUE(engine.isCommitted("/workflows/alone.dat"));
+    EXPECT_EQ(engine.getHomeNode("/workflows/alone.dat").size(), 1);
 }
 
 TEST(RUNTIME_COMMIT_SUITE_NAME, multicastHomeNodesStayInTheirWorkflow) {
