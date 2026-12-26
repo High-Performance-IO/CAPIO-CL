@@ -43,8 +43,10 @@ struct CapioCLEntry final {
     bool is_file                       = true;
     /// @brief Home node policy: empty if unset, "create", or the name of a node
     std::string home_node;
-    /// @brief Initial buffer size in bytes, 0 if unset
-    std::size_t initial_size           = 0;
+    /// @brief Default initial buffer size in bytes for a file (4 GiB)
+    static constexpr std::size_t DEFAULT_INITIAL_SIZE = 4ULL * 1024 * 1024 * 1024;
+    /// @brief Initial buffer size in bytes
+    std::size_t initial_size           = DEFAULT_INITIAL_SIZE;
     // LCOV_EXCL_STOP
 
     /**
@@ -451,7 +453,7 @@ class Engine final {
     /// @brief Set the initial buffer size in bytes for a given path
     void setInitialSize(const std::filesystem::path &path, std::size_t size);
 
-    /// @brief Get the initial buffer size in bytes of a path, or 0 if unset
+    /// @brief Get the initial buffer size in bytes of a path (defaults to 4 GiB)
     std::size_t getInitialSize(const std::filesystem::path &path) const;
 
     /**

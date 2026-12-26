@@ -302,7 +302,7 @@ void capiocl::engine::Engine::setInitialSize(const std::filesystem::path &path,
 std::size_t capiocl::engine::Engine::getInitialSize(const std::filesystem::path &path) const {
     START_LOG(calf_current_tid(), "call()");
     if (path.empty()) {
-        return 0;
+        return CapioCLEntry::DEFAULT_INITIAL_SIZE;
     }
     std::lock_guard lg(_shared_mutex);
     _newFile(path);
@@ -1392,7 +1392,7 @@ std::string capiocl::engine::CapioCLEntry::toJson() const {
     if (!home_node.empty()) {
         j["home_node"] = home_node;
     }
-    if (initial_size > 0) {
+    if (initial_size != DEFAULT_INITIAL_SIZE) {
         j["initial_size"] = initial_size;
     }
 
@@ -1425,7 +1425,7 @@ capiocl::engine::CapioCLEntry &capiocl::engine::CapioCLEntry::operator+=(const C
     if (!rhs.home_node.empty()) {
         this->home_node = rhs.home_node;
     }
-    if (rhs.initial_size > 0) {
+    if (rhs.initial_size != DEFAULT_INITIAL_SIZE) {
         this->initial_size = rhs.initial_size;
     }
 

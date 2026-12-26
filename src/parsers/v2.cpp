@@ -136,7 +136,8 @@ capiocl::engine::Engine *capiocl::parser::Parser::available_parsers::parse_v2(
             entry.store_in_memory = storage.get_value_or<std::string>("media", "fs") == "memory";
             entry.permanent       = storage.get_value_or<bool>("permanent", false);
             entry.home_node       = storage.get_value_or<std::string>("home_node", "");
-            entry.initial_size    = storage.get_value_or<std::size_t>("initial_size", 0);
+            entry.initial_size = storage.get_value_or<std::size_t>(
+                "initial_size", engine::CapioCLEntry::DEFAULT_INITIAL_SIZE);
         }
 
         for (const auto &path : expand(target)) {

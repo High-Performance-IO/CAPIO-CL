@@ -303,7 +303,8 @@ TEST(V2_SUITE_NAME, storageInitialSizeIsParsedInheritedAndRoundTripped) {
     ASSERT_NE(engine, nullptr);
     EXPECT_EQ(engine->getInitialSize("/data/*.bin"), 4096U);
     EXPECT_EQ(engine->getInitialSize("/data/sample.bin"), 4096U);
-    EXPECT_EQ(engine->getInitialSize("/data/default.bin"), 0U);
+    EXPECT_EQ(engine->getInitialSize("/data/default.bin"),
+              capiocl::engine::CapioCLEntry::DEFAULT_INITIAL_SIZE);
 
     engine->setInitialSize("/data/default.bin", 8192);
     EXPECT_EQ(engine->getInitialSize("/data/default.bin"), 8192U);
