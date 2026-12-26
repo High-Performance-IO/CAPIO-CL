@@ -46,7 +46,7 @@ struct CapioCLEntry final {
     /// @brief Default initial buffer size in bytes for a file (4 GiB)
     static constexpr std::size_t DEFAULT_INITIAL_SIZE = 4ULL * 1024 * 1024 * 1024;
     /// @brief Initial buffer size in bytes
-    std::size_t initial_size           = DEFAULT_INITIAL_SIZE;
+    std::size_t initial_size                          = DEFAULT_INITIAL_SIZE;
     // LCOV_EXCL_STOP
 
     /**

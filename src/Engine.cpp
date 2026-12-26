@@ -1448,8 +1448,7 @@ bool capiocl::engine::CapioCLEntry::operator==(const CapioCLEntry &other) {
         this->directory_children_count != other.directory_children_count ||
         this->store_in_memory != other.store_in_memory ||
         this->enable_directory_count_update != other.enable_directory_count_update ||
-        this->home_node != other.home_node ||
-        this->initial_size != other.initial_size) {
+        this->home_node != other.home_node || this->initial_size != other.initial_size) {
         return false;
     }
 
