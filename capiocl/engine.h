@@ -43,6 +43,8 @@ struct CapioCLEntry final {
     bool is_file                       = true;
     /// @brief Home node policy: empty if unset, "create", or the name of a node
     std::string home_node;
+    /// @brief Initial buffer size in bytes, 0 if unset
+    std::size_t initial_size           = 0;
     // LCOV_EXCL_STOP
 
     /**
@@ -445,6 +447,12 @@ class Engine final {
 
     /// @brief Get the home node policy of a path, as configured
     std::string getHomeNodePolicy(const std::filesystem::path &path) const;
+
+    /// @brief Set the initial buffer size in bytes for a given path
+    void setInitialSize(const std::filesystem::path &path, std::size_t size);
+
+    /// @brief Get the initial buffer size in bytes of a path, or 0 if unset
+    std::size_t getInitialSize(const std::filesystem::path &path) const;
 
     /**
      * @brief Define a named group of paths. Aliases are expanded when parsing a configuration:

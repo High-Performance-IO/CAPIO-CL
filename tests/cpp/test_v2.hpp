@@ -288,4 +288,34 @@ TEST(V2_SUITE_NAME, testConfigurationFile) {
     }
 }
 
+TEST(V2_SUITE_NAME, storageInitialSizeIsParsedInheritedAndRoundTripped) {
+    const auto engine = v2_test::parseGraph(R"(
+  - /data/*.bin:
+      type: file
+      storage:
+        media: memory
+        initial_size: 4096
+  - /data/default.bin:
+      type: file
+      storage:
+        media: memory
+)");
+    ASSERT_NE(engine, nullptr);
+    EXPECT_EQ(engine->getInitialSize("/data/*.bin"), 4096U);
+    EXPECT_EQ(engine->getInitialSize("/data/sample.bin"), 4096U);
+    EXPECT_EQ(engine->getInitialSize("/data/default.bin"), 0U);
+
+    engine->setInitialSize("/data/default.bin", 8192);
+    EXPECT_EQ(engine->getInitialSize("/data/default.bin"), 8192U);
+
+    const auto out = std::filesystem::temp_directory_path() / "capio_cl_initial_size_out.yaml";
+    serializeConfiguration(*engine, out, CAPIO_CL_VERSION::V2);
+    const std::unique_ptr<capiocl::engine::Engine> reloaded(parseConfiguration(out));
+    ASSERT_NE(reloaded, nullptr);
+    EXPECT_EQ(reloaded->getInitialSize("/data/*.bin"), 4096U);
+    EXPECT_EQ(reloaded->getInitialSize("/data/default.bin"), 8192U);
+
+    std::filesystem::remove(out);
+}
+
 #endif // CAPIO_CL_TEST_V2_HPP
