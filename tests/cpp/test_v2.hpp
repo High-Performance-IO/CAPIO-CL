@@ -310,7 +310,7 @@ TEST(V2_SUITE_NAME, storageInitialSizeIsParsedInheritedAndRoundTripped) {
     EXPECT_EQ(engine->getInitialSize("/data/default.bin"), 8192U);
 
     const auto out = std::filesystem::temp_directory_path() / "capio_cl_initial_size_out.yaml";
-    serializeConfiguration(*engine, out, CAPIO_CL_VERSION::V2);
+    capiocl::serializer::Serializer::dump(*engine, out, false, capiocl::CAPIO_CL_VERSION::V2);
     const std::unique_ptr<capiocl::engine::Engine> reloaded(parseConfiguration(out));
     ASSERT_NE(reloaded, nullptr);
     EXPECT_EQ(reloaded->getInitialSize("/data/*.bin"), 4096U);
