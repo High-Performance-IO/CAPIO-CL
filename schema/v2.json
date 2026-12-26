@@ -44,6 +44,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Either create, or the name of the node the entry is pinned to."
+        },
+        "initial_size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Initial buffer size in bytes for a file."
         }
       },
       "additionalProperties": false

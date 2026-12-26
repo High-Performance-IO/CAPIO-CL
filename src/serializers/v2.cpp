@@ -97,6 +97,9 @@ jsoncons::ojson toRule(const capiocl::engine::CapioCLEntry &entry, const Aliases
     if (!entry.home_node.empty()) {
         storage["home_node"] = entry.home_node;
     }
+    if (entry.initial_size != capiocl::engine::CapioCLEntry::DEFAULT_INITIAL_SIZE) {
+        storage["initial_size"] = entry.initial_size;
+    }
     rule["storage"] = std::move(storage);
 
     return rule;

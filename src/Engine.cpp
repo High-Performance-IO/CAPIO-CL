@@ -288,6 +288,27 @@ std::string capiocl::engine::Engine::getHomeNodePolicy(const std::filesystem::pa
     return _capio_cl_entries.at(path).home_node;
 }
 
+void capiocl::engine::Engine::setInitialSize(const std::filesystem::path &path,
+                                             const std::size_t size) {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return;
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    _capio_cl_entries.at(path).initial_size = size;
+}
+
+std::size_t capiocl::engine::Engine::getInitialSize(const std::filesystem::path &path) const {
+    START_LOG(calf_current_tid(), "call()");
+    if (path.empty()) {
+        return CapioCLEntry::DEFAULT_INITIAL_SIZE;
+    }
+    std::lock_guard lg(_shared_mutex);
+    _newFile(path);
+    return _capio_cl_entries.at(path).initial_size;
+}
+
 void capiocl::engine::Engine::setAlias(const std::string &name,
                                        const std::vector<std::filesystem::path> &paths) {
     START_LOG(calf_current_tid(), "call()");
@@ -1339,6 +1360,7 @@ capiocl::engine::CapioCLEntry capiocl::engine::CapioCLEntry::fromJson(const std:
     entry.excluded        = j.get_value_or<bool>("excluded", entry.excluded);
     entry.is_file         = j.get_value_or<bool>("is_file", entry.is_file);
     entry.home_node       = j.get_value_or<std::string>("home_node", entry.home_node);
+    entry.initial_size    = j.get_value_or<std::size_t>("initial_size", entry.initial_size);
 
     LOG("decoded entry producers=%zu consumers=%zu dependencies=%zu commit_rule=%s fire_rule=%s",
         entry.producers.size(), entry.consumers.size(), entry.file_dependencies.size(),
@@ -1370,6 +1392,9 @@ std::string capiocl::engine::CapioCLEntry::toJson() const {
     if (!home_node.empty()) {
         j["home_node"] = home_node;
     }
+    if (initial_size != DEFAULT_INITIAL_SIZE) {
+        j["initial_size"] = initial_size;
+    }
 
     return j.to_string();
 }
@@ -1400,6 +1425,9 @@ capiocl::engine::CapioCLEntry &capiocl::engine::CapioCLEntry::operator+=(const C
     if (!rhs.home_node.empty()) {
         this->home_node = rhs.home_node;
     }
+    if (rhs.initial_size != DEFAULT_INITIAL_SIZE) {
+        this->initial_size = rhs.initial_size;
+    }
 
     return *this;
 }
@@ -1420,7 +1448,7 @@ bool capiocl::engine::CapioCLEntry::operator==(const CapioCLEntry &other) {
         this->directory_children_count != other.directory_children_count ||
         this->store_in_memory != other.store_in_memory ||
         this->enable_directory_count_update != other.enable_directory_count_update ||
-        this->home_node != other.home_node) {
+        this->home_node != other.home_node || this->initial_size != other.initial_size) {
         return false;
     }
 
