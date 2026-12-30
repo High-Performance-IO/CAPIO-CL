@@ -11,6 +11,7 @@
 #include "capiocl.hpp"
 #include "capiocl/parser.h"
 #include "document.h"
+#include "environment.h"
 
 namespace {
 
@@ -49,18 +50,24 @@ jsoncons::json plainScalar(const std::string &value) {
     return jsoncons::json(value);
 }
 
-jsoncons::json toJson(const YAML::Node &node, const int depth) {
+jsoncons::json toJson(const YAML::Node &node, const int depth, const std::string &origin,
+                      const std::string &path) {
     if (depth > MAX_YAML_DEPTH) {
         throw capiocl::parser::ParserException("YAML document is nested too deeply!");
     }
     switch (node.Type()) {
-    case YAML::NodeType::Scalar:
+    case YAML::NodeType::Scalar: {
+        const std::string expanded = capiocl::environment::expand(node.Scalar(), path, origin);
         // "?" is the tag of unquoted scalars: quoted and explicitly tagged ones stay strings
-        return node.Tag() == "?" ? plainScalar(node.Scalar()) : jsoncons::json(node.Scalar());
+        return node.Tag() == "?" ? plainScalar(expanded) : jsoncons::json(expanded);
+    }
     case YAML::NodeType::Sequence: {
         jsoncons::json array = jsoncons::json::array();
+        std::size_t index    = 0;
         for (const auto &item : node) {
-            array.push_back(toJson(item, depth + 1));
+            array.push_back(
+                toJson(item, depth + 1, origin, path + "[" + std::to_string(index) + "]"));
+            ++index;
         }
         return array;
     }
@@ -70,11 +77,14 @@ jsoncons::json toJson(const YAML::Node &node, const int depth) {
             if (!item.first.IsScalar()) {
                 throw capiocl::parser::ParserException("YAML mapping keys must be strings!");
             }
-            const auto &key = item.first.Scalar();
+            const std::string raw_key  = item.first.Scalar();
+            const std::string key_path = path.empty() ? raw_key : path + "." + raw_key;
+            const std::string key      = capiocl::environment::expand(raw_key, key_path, origin);
             if (object.contains(key)) {
                 throw capiocl::parser::ParserException("Duplicate YAML key: " + key);
             }
-            object.insert_or_assign(key, toJson(item.second, depth + 1));
+            const std::string value_path = path.empty() ? key : path + "." + key;
+            object.insert_or_assign(key, toJson(item.second, depth + 1, origin, value_path));
         }
         return object;
     }
@@ -83,14 +93,60 @@ jsoncons::json toJson(const YAML::Node &node, const int depth) {
     }
 }
 
+jsoncons::json expandJson(const jsoncons::json &node, const std::string &origin,
+                          const std::string &path) {
+    if (node.is_string()) {
+        return jsoncons::json(capiocl::environment::expand(node.as<std::string>(), path, origin));
+    }
+    if (node.is_array()) {
+        jsoncons::json array = jsoncons::json::array();
+        std::size_t index    = 0;
+        for (const auto &item : node.array_range()) {
+            array.push_back(expandJson(item, origin, path + "[" + std::to_string(index) + "]"));
+            ++index;
+        }
+        return array;
+    }
+    if (node.is_object()) {
+        jsoncons::json object = jsoncons::json::object();
+        for (const auto &member : node.object_range()) {
+            const std::string raw_key  = std::string(member.key());
+            const std::string key_path = path.empty() ? raw_key : path + "." + raw_key;
+            const std::string key      = capiocl::environment::expand(raw_key, key_path, origin);
+            if (object.contains(key)) {
+                throw capiocl::parser::ParserException("Duplicate JSON key: " + key);
+            }
+            const std::string value_path = path.empty() ? key : path + "." + key;
+            object.insert_or_assign(key, expandJson(member.value(), origin, value_path));
+        }
+        return object;
+    }
+    return node;
+}
+
 void emit(const jsoncons::ojson &value, YAML::Emitter &out);
 
+std::string escapeEnvReferences(const std::string &value) {
+    std::string escaped;
+    escaped.reserve(value.size());
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '$' && i + 1 < value.size() && value[i + 1] == '{') {
+            escaped += "$${";
+            ++i;
+            continue;
+        }
+        escaped += value[i];
+    }
+    return escaped;
+}
+
 void emitString(const std::string &value, YAML::Emitter &out) {
+    const std::string encoded = escapeEnvReferences(value);
     // quote strings that would otherwise be read back as another type
-    if (!plainScalar(value).is_string()) {
+    if (!plainScalar(encoded).is_string()) {
         out << YAML::DoubleQuoted;
     }
-    out << value;
+    out << encoded;
 }
 
 void emit(const jsoncons::ojson &value, YAML::Emitter &out) {
@@ -156,7 +212,16 @@ jsoncons::json capiocl::document::load(const std::filesystem::path &source) {
     }
 
     if (!is_yaml) {
-        return jsoncons::json::parse(content);
+        const auto parsed = jsoncons::json::parse(content);
+        try {
+            return expandJson(parsed, source.string(), "");
+        } catch (const parser::ParserException &) {
+            throw;
+        } catch (const std::runtime_error &e) {
+            LOG("failed to expand environment variables source=%s error=%s",
+                source.string().c_str(), e.what());
+            throw parser::ParserException(e.what());
+        }
     }
 
     try {
@@ -164,10 +229,16 @@ jsoncons::json capiocl::document::load(const std::filesystem::path &source) {
         if (documents.size() != 1) {
             throw parser::ParserException("Expected exactly one YAML document!");
         }
-        return toJson(documents.front(), 0);
+        return toJson(documents.front(), 0, source.string(), "");
     } catch (const YAML::Exception &e) {
         LOG("failed to decode YAML source=%s error=%s", source.string().c_str(), e.what());
         throw parser::ParserException(std::string("Invalid YAML: ") + e.what());
+    } catch (const parser::ParserException &) {
+        throw;
+    } catch (const std::runtime_error &e) {
+        LOG("failed to expand environment variables source=%s error=%s", source.string().c_str(),
+            e.what());
+        throw parser::ParserException(e.what());
     }
 }
 
