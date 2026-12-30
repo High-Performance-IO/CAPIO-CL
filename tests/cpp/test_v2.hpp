@@ -1,7 +1,9 @@
 #ifndef CAPIO_CL_TEST_V2_HPP
 #define CAPIO_CL_TEST_V2_HPP
 
+#include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <sstream>
 
 #define V2_SUITE_NAME TestV2
@@ -317,6 +319,133 @@ TEST(V2_SUITE_NAME, storageInitialSizeIsParsedInheritedAndRoundTripped) {
     EXPECT_EQ(reloaded->getInitialSize("/data/default.bin"), 8192U);
 
     std::filesystem::remove(out);
+}
+
+TEST(V2_SUITE_NAME, testDocumentEnvVarExpansionYamlAndJson) {
+    struct ScopedEnv {
+        std::string name;
+        std::optional<std::string> previous;
+        ScopedEnv(std::string n, std::optional<std::string> v) : name(std::move(n)) {
+            if (const char *cur = std::getenv(name.c_str()); cur != nullptr) {
+                previous = cur;
+            }
+            if (v.has_value()) {
+                setenv(name.c_str(), v->c_str(), 1);
+            } else {
+                unsetenv(name.c_str());
+            }
+        }
+        ~ScopedEnv() {
+            if (previous.has_value()) {
+                setenv(name.c_str(), previous->c_str(), 1);
+            } else {
+                unsetenv(name.c_str());
+            }
+        }
+    };
+
+    const ScopedEnv wf("CAPIOCL_DOC_WF", "env_pipeline");
+    const ScopedEnv dir("CAPIOCL_DOC_DIR", "/scratch");
+    const ScopedEnv node("CAPIOCL_DOC_NODE", "node42");
+    const ScopedEnv size("CAPIOCL_DOC_SIZE", "8192");
+    const ScopedEnv perm("CAPIOCL_DOC_PERM", "true");
+    const ScopedEnv outer("CAPIOCL_DOC_OUTER", "${CAPIOCL_DOC_NODE}");
+    const ScopedEnv unset("CAPIOCL_DOC_UNSET", std::nullopt);
+
+    const auto yaml_path = std::filesystem::temp_directory_path() / "capiocl_env_doc.yaml";
+    v2_test::write(yaml_path, R"(
+version: "2.0"
+name: "${CAPIOCL_DOC_WF}"
+graph:
+  - "${CAPIOCL_DOC_DIR}/data.bin":
+      type: file
+      producers: [writer]
+      consumers: [reader]
+      storage:
+        media: memory
+        permanent: ${CAPIOCL_DOC_PERM}
+        home_node: ${CAPIOCL_DOC_NODE}
+        initial_size: ${CAPIOCL_DOC_SIZE}
+  - "/literal/$${CAPIOCL_DOC_UNSET}":
+      type: file
+      storage:
+        media: fs
+        home_node: "${CAPIOCL_DOC_OUTER}"
+)");
+    const std::unique_ptr<capiocl::engine::Engine> yaml_engine(parseConfiguration(yaml_path));
+    std::filesystem::remove(yaml_path);
+
+    EXPECT_EQ(yaml_engine->getWorkflowName(), "env_pipeline");
+    EXPECT_TRUE(yaml_engine->isStoredInMemory("/scratch/data.bin"));
+    EXPECT_TRUE(yaml_engine->isPermanent("/scratch/data.bin"));
+    EXPECT_EQ(yaml_engine->getHomeNodePolicy("/scratch/data.bin"), "node42");
+    EXPECT_EQ(yaml_engine->getInitialSize("/scratch/data.bin"), 8192U);
+    EXPECT_TRUE(yaml_engine->isFile("/literal/${CAPIOCL_DOC_UNSET}"));
+    EXPECT_EQ(yaml_engine->getHomeNodePolicy("/literal/${CAPIOCL_DOC_UNSET}"),
+              "${CAPIOCL_DOC_NODE}");
+
+    // Round-trip through YAML preserves literal ${...} strings without re-expanding
+    const auto dump_path = std::filesystem::temp_directory_path() / "capiocl_env_dump.yaml";
+    capiocl::serializer::Serializer::dump(*yaml_engine, dump_path, false,
+                                          capiocl::CAPIO_CL_VERSION::V2);
+    const std::unique_ptr<capiocl::engine::Engine> reloaded(parseConfiguration(dump_path));
+    std::filesystem::remove(dump_path);
+    EXPECT_TRUE(*yaml_engine == *reloaded);
+
+    // JSON document expansion (strings and object keys)
+    const auto json_path = std::filesystem::temp_directory_path() / "capiocl_env_doc.json";
+    v2_test::write(json_path, R"({
+  "version": "2.0",
+  "name": "${CAPIOCL_DOC_WF}",
+  "graph": [
+    {
+      "${CAPIOCL_DOC_DIR}/data.bin": {
+        "type": "file",
+        "producers": ["writer"],
+        "storage": {
+          "media": "memory",
+          "home_node": "${CAPIOCL_DOC_NODE}"
+        }
+      }
+    },
+    {
+      "/literal/$${CAPIOCL_DOC_UNSET}": {
+        "type": "file",
+        "storage": {
+          "home_node": "${CAPIOCL_DOC_OUTER}"
+        }
+      }
+    }
+  ]
+})");
+    const std::unique_ptr<capiocl::engine::Engine> json_engine(parseConfiguration(json_path));
+    std::filesystem::remove(json_path);
+
+    EXPECT_EQ(json_engine->getWorkflowName(), "env_pipeline");
+    EXPECT_EQ(json_engine->getHomeNodePolicy("/scratch/data.bin"), "node42");
+    EXPECT_EQ(json_engine->getHomeNodePolicy("/literal/${CAPIOCL_DOC_UNSET}"),
+              "${CAPIOCL_DOC_NODE}");
+
+    // Unset and malformed references fail in both YAML and JSON
+    for (const auto *bad : {"${CAPIOCL_DOC_UNSET}", "${UNCLOSED", "${}", "${1BAD}", "${A-B}"}) {
+        v2_test::write(yaml_path,
+                       std::string("version: \"2.0\"\nname: \"") + bad + "\"\ngraph: []\n");
+        EXPECT_THROW(parseConfiguration(yaml_path), capiocl::parser::ParserException) << bad;
+        v2_test::write(json_path,
+                       std::string("{\"version\":\"2.0\",\"name\":\"") + bad + "\",\"graph\":[]}");
+        EXPECT_THROW(parseConfiguration(json_path), capiocl::parser::ParserException) << bad;
+    }
+
+    // Duplicate key produced by expansion is rejected in both YAML and JSON
+    v2_test::write(yaml_path, "version: \"2.0\"\nname: ok\n\"${CAPIOCL_DOC_NODE}\": 1\n"
+                              "node42: 2\ngraph: []\n");
+    EXPECT_THROW(parseConfiguration(yaml_path), capiocl::parser::ParserException);
+    v2_test::write(json_path, "{\"version\":\"2.0\",\"name\":\"ok\","
+                              "\"${CAPIOCL_DOC_NODE}\":1,\"node42\":2,\"graph\":[]}");
+    EXPECT_THROW(parseConfiguration(json_path), capiocl::parser::ParserException);
+
+    std::filesystem::remove(yaml_path);
+    std::filesystem::remove(json_path);
 }
 
 #endif // CAPIO_CL_TEST_V2_HPP
